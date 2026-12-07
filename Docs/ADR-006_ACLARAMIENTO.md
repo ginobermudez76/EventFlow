@@ -1,130 +1,104 @@
-# ADR-006 — Delimitación de alcance académico y producto final
+# Aclaración de alcance para ADR-006 — Modelo de datos y persistencia
 
 **Proyecto:** EventFlow  
-**Documento relacionado:** ADR-006 — Modelo de datos y persistencia PostgreSQL  
-**Estado:** Propuesta de delimitación de alcance
+**Documento relacionado:** [ADR-006 — Modelo de datos y persistencia PostgreSQL](ADRs/ADR-006.md)
+**Estado:** Guía de delimitación para la entrega académica y la evolución del portafolio
+**Fecha:** 7 de diciembre de 2026
 
-## 1. Objetivo
+## 1. Propósito
 
-Separar las decisiones del ADR-006 según su necesidad para la presentación y entrega académica actual, diferenciándolas de las capacidades previstas para el producto funcional completo.
+ADR-006 documenta una visión amplia del modelo de datos al que EventFlow podría evolucionar. Esta aclaración conserva esa visión y ordena su aplicación en etapas para que la entrega académica pueda demostrar un flujo transaccional concreto sin exigir la implementación anticipada de todas las capacidades del producto.
 
-Esta separación busca controlar el crecimiento del alcance (feature creep), reducir complejidad innecesaria y permitir que el trabajo académico se concentre en demostrar correctamente el dominio y el modelo de datos.
+La actividad académica se abordará como un sistema de reservas para eventos. Su flujo principal consiste en publicar un evento, solicitar o cancelar una reserva, validar disponibilidad y registrar asistencia. La SPA ofrece la interfaz de demostración; las reglas, autorización, aislamiento e integridad se hacen cumplir en el backend y PostgreSQL.
 
-Esta delimitación no elimina decisiones aprobadas ni modifica automáticamente su estado.
+Este documento es una guía de alcance, no sustituye ADR-006 ni aprueba automáticamente cada decisión contenida en él. Los ADR existentes se mantienen sin cambios.
 
-## 2. Alcance académico
+## 2. Etapa académica: núcleo implementable
 
-La entrega académica se concentrará en el modelo de datos necesario para representar y demostrar las funcionalidades principales del MVP de EventFlow.
+El diseño y la implementación de la entrega deben priorizar únicamente las entidades y restricciones necesarias para demostrar el flujo central.
 
-### 2.1. Persistencia e identidad
+### 2.1 Identidad y organizaciones
+
+- Organizaciones que poseen sus eventos.
+- Usuarios y membresías entre usuarios y organizaciones cuando sean necesarias para el caso de uso.
+- Roles básicos para separar administración de organización, operación y participación.
+- Contexto de organización aplicado y autorizado en el backend.
+- Aislamiento lógico de los datos organizacionales. Las políticas PostgreSQL RLS no se presumen implementadas en esta etapa.
+
+### 2.2 Eventos
+
+- Evento con propietario, título, estado, fechas, capacidad y ventana de reserva.
+- Modalidad y ubicación solo con el detalle requerido para presentar el caso.
+- Estados esenciales para distinguir un evento en preparación de uno publicado, cerrado o cancelado.
+
+### 2.3 Reservas e inscripciones
+
+- Reserva asociada a un participante y un evento.
+- Estados mínimos para representar una reserva activa y una cancelada; se podrán añadir otros si el flujo implementado los necesita.
+- Restricción contra reservas activas duplicadas para el mismo participante y evento.
+- Control transaccional para que las reservas confirmadas no superen la capacidad.
+- Cancelación consistente que libere el cupo según las reglas del sistema.
+
+La lista de espera y su promoción manual solo se incluirán en la entrega si el tiempo y los requisitos explícitos de evaluación lo justifican. No son prerequisitos del flujo mínimo.
+
+### 2.4 Asistencia
+
+- Registro básico de asistencia vinculado a una reserva o participante y evento/sesión.
+- Prevención de registros duplicados cuando corresponda.
+- La captura mediante QR no es necesaria para demostrar el registro de asistencia.
+
+### 2.5 Integridad y persistencia
 
 - PostgreSQL como fuente de verdad.
-- UUIDv4 como identificador.
-- Usuarios globales.
-- Organizaciones (tenants).
-- Membresías entre usuarios y organizaciones.
-- Roles y permisos básicos.
-- Separación de permisos de API y visibilidad del menú.
-- Aislamiento de datos mediante `tenant_id` y autorización en el backend.
+- Migraciones Laravel versionadas.
+- Claves primarias y foráneas, campos obligatorios y restricciones `UNIQUE` o `CHECK` relevantes al flujo.
+- Tipos de datos adecuados para identificadores y fechas.
+- Transacciones en las operaciones de reserva y cancelación.
+- Índices básicos derivados de las relaciones y consultas implementadas.
+- Pruebas enfocadas en las reglas de negocio, permisos, aislamiento y capacidad.
 
-### 2.2. Gestión de eventos
+El modelo debe ser normalizado y explicable. No hace falta diseñar en la entrega todas las tablas de una plataforma comercial futura.
 
-- Eventos.
-- Modalidades presencial, virtual e híbrida.
-- Visibilidad de eventos.
-- Tipos de admisión.
-- Ubicaciones y acceso virtual cuando correspondan.
-- Capacidades por modalidad.
-- Fechas, horarios y zonas horarias.
+## 3. Evolución del portafolio: capacidades previstas
 
-### 2.3. Inscripciones
+Las siguientes capacidades se conservan como dirección posible de producto y pueden modelarse o implementarse en etapas futuras. Su presencia en ADR-006 no las convierte en requisitos de la entrega académica.
 
-- Inscripciones.
-- Estados de inscripción.
-- Prevención de duplicados vigentes.
-- Restricciones de capacidad.
-- Lista de espera.
-- Promoción manual de suplentes.
-- Selección de participantes, cuando aplique al alcance funcional del MVP.
+### 3.1 Evolución funcional
 
-### 2.4. Asistencia
+- Lista de espera, promoción manual o automatizada y reservas temporales de capacidad.
+- Eventos presenciales, virtuales e híbridos con gestión completa de ubicaciones, accesos y capacidades por modalidad.
+- Sesiones de asistencia, QR seguros y validación avanzada.
+- Notificaciones multicanal y preferencias de comunicación.
+- Pagos simulados o manuales, intentos de pago, conciliación, reembolsos e integración con proveedores, sujeto a decisiones posteriores.
+- Comprobantes, archivos y almacenamiento externo.
+- Configuración de tenants, métricas de uso y cuotas.
+- Auditoría ampliada, solicitudes de eliminación de cuentas y anonimización controlada.
+- Procesamiento asíncrono y Transactional Outbox.
 
-- Sesiones de asistencia.
-- Registros de asistencia.
-- Estados de asistencia.
-- Prevención de registros duplicados.
+### 3.2 Evolución técnica y operativa
 
-El mecanismo QR avanzado podrá desarrollarse posteriormente si no es requisito de la entrega.
+- PostgreSQL RLS y políticas por tabla, con pruebas de aislamiento.
+- Estrategias avanzadas de concurrencia, idempotencia y retención de claves.
+- Indexación detallada según patrones de consulta y volumen real.
+- Backups, archivado WAL, recuperación PITR y objetivos RPO/RTO.
+- Observabilidad ampliada, métricas y procedimientos de recuperación.
+- Políticas de retención de datos y archivos, y validación regulatoria cuando aplique.
+- Evolución avanzada del esquema y migraciones de transición.
 
-### 2.5. Integridad y trazabilidad
+Estas decisiones requieren contexto de uso, infraestructura y requisitos reales antes de fijar detalles o implementarlas.
 
-- Claves primarias y foráneas.
-- Restricciones `NOT NULL`, `CHECK` y `UNIQUE`.
-- Índices esenciales.
-- Transacciones PostgreSQL.
-- Validación de concurrencia en operaciones críticas.
-- Registro básico de auditoría.
-- Migraciones Laravel versionadas y administradas mediante Git.
+## 4. Reglas de delimitación
 
-### 2.6. Tipos de datos
+1. El alcance académico se determina por el flujo de reservas y por los requisitos explícitos de la actividad.
+2. Cada tabla, estado, índice o componente incluido en la entrega debe respaldar una regla de negocio, una consulta o un requisito demostrable.
+3. Las capacidades futuras no deben ser dependencias necesarias para ejecutar el MVP.
+4. Los elementos pospuestos permanecen como opciones de evolución; no se consideran descartados.
+5. Mencionar una tecnología o mecanismo en ADR-006 no significa que esté instalado, implementado, probado o aprobado para la entrega.
+6. Si una capacidad futura se incorpora al alcance académico, se debe justificar y ajustar el plan antes de ampliar el modelo.
+7. La implementación debe evitar acoplar el núcleo de reservas a pagos, notificaciones o proveedores externos.
 
-- UUID nativo.
-- TIMESTAMPTZ.
-- NUMERIC para importes.
-- Códigos ISO 4217 para monedas cuando correspondan.
-- JSONB solo para información flexible que no requiera relaciones convencionales.
+## 5. Relación con ADR-006 y estado
 
-## 3. Alcance del producto funcional posterior
+ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico definido en este documento. Esta aclaración determina qué parte del diseño se implementará primero y mantiene el resto como evolución posible del portafolio.
 
-Se mantienen previstas, pero no serán requisitos obligatorios de la presentación académica actual:
-
-- Simulador de pagos.
-- Gestión de pagos manuales.
-- Integración futura con proveedores de pagos.
-- Intentos de pago y conciliación.
-- Reembolsos.
-- Gestión avanzada de comprobantes y archivos.
-- Notificaciones multicanal.
-- Códigos QR seguros y validación avanzada.
-- Reservas temporales de capacidad.
-- Configuración de tenants y plataforma.
-- Cuotas y métricas de uso por organización.
-- Solicitudes de eliminación de cuentas y anonimización controlada.
-- Procesamiento asíncrono mediante Transactional Outbox.
-- Reconciliación de archivos y operaciones externas.
-
-Su implementación se evaluará según las necesidades reales del producto, sin comprometer anticipadamente el MVP académico.
-
-## 4. Endurecimiento técnico y regulatorio pendiente
-
-Se mantienen pendientes, sin descartarse:
-
-- Implementación y pruebas de PostgreSQL RLS.
-- Políticas RLS por tabla.
-- Estrategias avanzadas de concurrencia y aislamiento.
-- Definición detallada de índices.
-- Backups, archivado WAL y recuperación PITR.
-- Definición de RPO y RTO.
-- Procedimientos avanzados de evolución del esquema.
-- Observabilidad y métricas operativas.
-- Políticas de retención documental según normativa ecuatoriana.
-- Validación de obligaciones sectoriales aplicables a pagos.
-- Políticas de conservación y eliminación de archivos.
-- Retención de claves de idempotencia.
-- Pruebas avanzadas de recuperación y reconciliación.
-
-## 5. Reglas para controlar el alcance
-
-1. La presentación académica no deberá incorporar infraestructura que no sea necesaria para demostrar los requisitos principales.
-2. Las funcionalidades futuras no deberán introducir dependencias obligatorias en el MVP.
-3. Las decisiones aprobadas para el producto se conservarán documentadas.
-4. Los temas pendientes no se considerarán aprobados por el simple hecho de aparecer en este documento.
-5. Cualquier incorporación al alcance académico deberá justificarse por un requisito de la tarea o una necesidad esencial del dominio.
-6. Se priorizará un modelo de datos coherente, normalizado y defendible frente a un modelo excesivamente amplio.
-7. La arquitectura deberá permitir incorporar las funcionalidades futuras sin obligar a rediseñar completamente el núcleo del sistema.
-
-## 6. Estado
-
-Esta delimitación clasifica el contenido del ADR-006 en tres niveles: alcance académico, producto funcional posterior y endurecimiento técnico o regulatorio pendiente.
-
-No reemplaza las decisiones individuales del ADR-006 ni constituye una aprobación integral de dicho ADR.
+La aceptación no convierte las capacidades futuras en requisitos de la entrega ni declara que estén implementadas. Su diseño se revisará cuando exista una etapa concreta para incorporarlas.
