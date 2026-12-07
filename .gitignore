@@ -1,1 +1,21 @@
+# Agent / tooling
 /.codegraph
+/.playwright-mcp
+
+# Mockups source (referencia, no parte del producto)
+/Mockups EventFlow
+
+# Node / frontend
+node_modules/
+dist/
+*.local
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
