@@ -1,8 +1,9 @@
 import type { ApiProblem } from '../types'
 import { mockFetch } from './mock/server'
 
-const USE_MOCK = !import.meta.env.VITE_API_URL
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
+const RAW_API_URL = import.meta.env.VITE_API_URL?.trim()
+const USE_MOCK = !RAW_API_URL
+const BASE_URL = (RAW_API_URL || '/api/v1').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status: number
