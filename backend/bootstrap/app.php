@@ -2,6 +2,8 @@
 
 use App\Exceptions\DomainException;
 use App\Http\Middleware\CorrelationIdMiddleware;
+use App\Http\Middleware\JwtAuthenticate;
+use App\Http\Middleware\ResolveTenantMembership;
 use App\Http\Responses\ProblemDetailsResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -25,6 +27,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [
             CorrelationIdMiddleware::class,
+        ]);
+
+        $middleware->alias([
+            'jwt.auth' => JwtAuthenticate::class,
+            'tenant' => ResolveTenantMembership::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

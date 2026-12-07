@@ -86,3 +86,13 @@ Ejecutar la suite de pruebas:
 ```bash
 php artisan test
 ```
+
+## Autenticación JWT y contexto multitenant
+
+- **Biblioteca JWT**: `firebase/php-jwt` (`^7.2`), elegida por su compatibilidad directa con PHP 8.3–8.5 y Laravel 13 sin acoplarse al ciclo de versiones del framework.
+- **Emisión y validación**: `App\Services\Auth\JwtService` firma tokens HS256 con `iss`, `aud`, `sub`, `jti`, `iat` y `exp`, y registra cada `jti` en PostgreSQL (`jwt_tokens`).
+- **Renovación y revocación**:
+  - `POST /api/v1/auth/refresh` rota el token actual revocando el `jti` anterior y emitiendo uno nuevo.
+  - `POST /api/v1/auth/logout` revoca el `jti` en `jwt_tokens`; cualquier uso posterior es rechazado con `401`.
+- **Cliente SPA**: `frontend/src/app/providers/auth.tsx` limpia `localStorage` (`eventflow-auth`), el estado de sesión y la caché de React Query (`queryClient.clear()`) al cerrar sesión.
+- **Aislamiento multitenant**: `App\Http\Middleware\ResolveTenantMembership` resuelve la organización únicamente desde las membresías activas del usuario autenticado en PostgreSQL y valida el rol requerido en el backend.
