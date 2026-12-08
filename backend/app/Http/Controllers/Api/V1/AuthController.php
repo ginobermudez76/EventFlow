@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RefreshRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\MembershipResource;
 use App\Http\Resources\UserResource;
@@ -44,12 +45,13 @@ class AuthController extends Controller
             'password' => $request->string('password')->toString(),
         ]);
 
-        $token = $this->jwtService->issueAccessToken($user);
+        $tokens = $this->jwtService->issueTokenPair($user);
 
         return response()->json([
             'data' => [
                 'user' => new UserResource($user),
-                'token' => $token,
+                'token' => $tokens['token'],
+                'refresh_token' => $tokens['refresh_token'],
                 'memberships' => [],
                 'global_role' => null,
             ],
@@ -75,13 +77,14 @@ class AuthController extends Controller
             throw new AuthenticationException('Cuenta suspendida o inactiva.');
         }
 
-        $token = $this->jwtService->issueAccessToken($user);
+        $tokens = $this->jwtService->issueTokenPair($user);
         $memberships = $user->activeMemberships()->with('organization')->get();
 
         return response()->json([
             'data' => [
                 'user' => new UserResource($user),
-                'token' => $token,
+                'token' => $tokens['token'],
+                'refresh_token' => $tokens['refresh_token'],
                 'memberships' => MembershipResource::collection($memberships),
                 'global_role' => null,
             ],
@@ -95,21 +98,30 @@ class AuthController extends Controller
             $this->jwtService->revoke($jti);
         }
 
+        $refreshToken = $request->input('refresh_token');
+        if (is_string($refreshToken) && $refreshToken !== '') {
+            $this->jwtService->revokeTokenString($refreshToken);
+        }
+
         return response()->noContent();
     }
 
-    public function refresh(Request $request): JsonResponse
+    /**
+     * @throws AuthenticationException
+     */
+    public function refresh(RefreshRequest $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $jti = (string) $request->attributes->get('jwt_jti');
-        $newToken = $this->jwtService->rotate($user, $jti);
-        $memberships = $user->activeMemberships()->with('organization')->get();
+        $rotated = $this->jwtService->rotateRefreshToken(
+            $request->string('refresh_token')->toString(),
+        );
+
+        $memberships = $rotated['user']->activeMemberships()->with('organization')->get();
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user),
-                'token' => $newToken,
+                'user' => new UserResource($rotated['user']),
+                'token' => $rotated['token'],
+                'refresh_token' => $rotated['refresh_token'],
                 'memberships' => MembershipResource::collection($memberships),
                 'global_role' => null,
             ],

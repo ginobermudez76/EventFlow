@@ -90,9 +90,11 @@ php artisan test
 ## Autenticación JWT y contexto multitenant
 
 - **Biblioteca JWT**: `firebase/php-jwt` (`^7.2`), elegida por su compatibilidad directa con PHP 8.3–8.5 y Laravel 13 sin acoplarse al ciclo de versiones del framework.
-- **Emisión y validación**: `App\Services\Auth\JwtService` firma tokens HS256 con `iss`, `aud`, `sub`, `jti`, `iat` y `exp`, y registra cada `jti` en PostgreSQL (`jwt_tokens`).
+- **Emisión y validación**: `App\Services\Auth\JwtService` firma tokens HS256 con `iss`, `aud`, `sub`, `jti`, `type` (`access` | `refresh`), `iat` y `exp`, y registra cada `jti` en PostgreSQL (`jwt_tokens`) usando `JWT_TTL` para access tokens y `JWT_REFRESH_TTL` para refresh tokens.
 - **Renovación y revocación**:
-  - `POST /api/v1/auth/refresh` rota el token actual revocando el `jti` anterior y emitiendo uno nuevo.
-  - `POST /api/v1/auth/logout` revoca el `jti` en `jwt_tokens`; cualquier uso posterior es rechazado con `401`.
+  - `POST /api/v1/auth/login` y `POST /api/v1/auth/register` emiten el par `token` (access) y `refresh_token` (refresh).
+  - `POST /api/v1/auth/refresh` valida y rota un `refresh_token` vigente (rechaza access tokens), revoca el `jti` anterior y emite un nuevo par. Si se detecta reutilización de un `refresh_token` ya revocado, se revocan todas las sesiones activas del usuario.
+  - `POST /api/v1/auth/logout` revoca el access token actual (y opcionalmente el `refresh_token` enviado en el body); cualquier uso posterior es rechazado con `401`.
+- **Onboarding de organizaciones**: `POST /api/v1/organizations` permite a cualquier usuario autenticado crear una organización inicial y recibir automáticamente membresía `owner`.
 - **Cliente SPA**: `frontend/src/app/providers/auth.tsx` limpia `localStorage` (`eventflow-auth`), el estado de sesión y la caché de React Query (`queryClient.clear()`) al cerrar sesión.
 - **Aislamiento multitenant**: `App\Http\Middleware\ResolveTenantMembership` resuelve la organización únicamente desde las membresías activas del usuario autenticado en PostgreSQL y valida el rol requerido en el backend.

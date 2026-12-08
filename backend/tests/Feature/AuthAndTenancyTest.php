@@ -28,7 +28,7 @@ class AuthAndTenancyTest extends TestCase
         $this->postJson('/api/v1/auth/register', $payload)
             ->assertStatus(201)
             ->assertJsonPath('data.user.email', 'valeria@example.com')
-            ->assertJsonStructure(['data' => ['user' => ['id', 'first_name', 'last_name', 'email', 'name'], 'token', 'memberships', 'global_role']]);
+            ->assertJsonStructure(['data' => ['user' => ['id', 'first_name', 'last_name', 'email', 'name'], 'token', 'refresh_token', 'memberships', 'global_role']]);
 
         $this->postJson('/api/v1/auth/register', $payload)
             ->assertStatus(409)
@@ -53,31 +53,51 @@ class AuthAndTenancyTest extends TestCase
         ])->assertOk();
 
         $token = $login->json('data.token');
+        $refreshToken = $login->json('data.refresh_token');
+
+        // Refresh token cannot be used as bearer access token
+        $this->withToken($refreshToken)->getJson('/api/v1/me')->assertStatus(401);
 
         $this->withToken($token)->getJson('/api/v1/me')
             ->assertOk()
             ->assertJsonPath('data.user.id', $user->id);
 
-        $this->withToken($token)->postJson('/api/v1/auth/logout')
-            ->assertNoContent();
-
-        $this->withToken($token)->getJson('/api/v1/me')
-            ->assertStatus(401);
-    }
-
-    public function test_refresh_rotates_token_and_revokes_previous_one(): void
-    {
-        $user = User::factory()->create();
-        $token = app(JwtService::class)->issueAccessToken($user);
-
-        $refresh = $this->withToken($token)->postJson('/api/v1/auth/refresh')
-            ->assertOk();
-
-        $newToken = $refresh->json('data.token');
-        $this->assertNotSame($token, $newToken);
+        $this->withToken($token)->postJson('/api/v1/auth/logout', [
+            'refresh_token' => $refreshToken,
+        ])->assertNoContent();
 
         $this->withToken($token)->getJson('/api/v1/me')->assertStatus(401);
-        $this->withToken($newToken)->getJson('/api/v1/me')->assertOk();
+        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $refreshToken])->assertStatus(401);
+    }
+
+    public function test_refresh_rotates_refresh_token_and_detects_reuse(): void
+    {
+        $user = User::factory()->create();
+        $pair = app(JwtService::class)->issueTokenPair($user);
+
+        // Access token cannot be used on /auth/refresh
+        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $pair['token']])
+            ->assertStatus(401);
+
+        $refresh = $this->postJson('/api/v1/auth/refresh', [
+            'refresh_token' => $pair['refresh_token'],
+        ])->assertOk();
+
+        $newAccess = $refresh->json('data.token');
+        $newRefresh = $refresh->json('data.refresh_token');
+
+        $this->assertNotSame($pair['token'], $newAccess);
+        $this->assertNotSame($pair['refresh_token'], $newRefresh);
+
+        // New access token works
+        $this->withToken($newAccess)->getJson('/api/v1/me')->assertOk();
+
+        // Reusing already-rotated refresh token triggers reuse protection and revokes active tokens
+        $this->postJson('/api/v1/auth/refresh', [
+            'refresh_token' => $pair['refresh_token'],
+        ])->assertStatus(401);
+
+        $this->withToken($newAccess)->getJson('/api/v1/me')->assertStatus(401);
     }
 
     public function test_expired_token_is_rejected(): void
@@ -87,6 +107,36 @@ class AuthAndTenancyTest extends TestCase
 
         $this->withToken($expiredToken)->getJson('/api/v1/me')
             ->assertStatus(401);
+    }
+
+    public function test_user_can_create_initial_organization_and_become_owner(): void
+    {
+        $user = User::factory()->create();
+        $token = app(JwtService::class)->issueAccessToken($user);
+
+        $created = $this->withToken($token)
+            ->postJson('/api/v1/organizations', [
+                'name' => 'Comunidad Tech Ecuador',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.name', 'Comunidad Tech Ecuador')
+            ->assertJsonPath('data.slug', 'comunidad-tech-ecuador');
+
+        $orgId = $created->json('data.id');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.memberships.0.organization.id', $orgId)
+            ->assertJsonPath('data.memberships.0.role', 'owner');
+
+        // Duplicate explicit slug -> 409
+        $this->withToken($token)
+            ->postJson('/api/v1/organizations', [
+                'name' => 'Otra Org',
+                'slug' => 'comunidad-tech-ecuador',
+            ])
+            ->assertStatus(409);
     }
 
     public function test_private_route_requires_token_and_me_can_be_updated(): void
@@ -134,7 +184,6 @@ class AuthAndTenancyTest extends TestCase
         $operatorToken = $jwt->issueAccessToken($operatorA);
         $participantToken = $jwt->issueAccessToken($participantA);
 
-        // Admin A can access Org A admin-only, but NOT Org B
         $this->withToken($adminToken)
             ->getJson("/api/v1/_test/orgs/{$orgA->id}/admin-only")
             ->assertOk()
@@ -144,7 +193,6 @@ class AuthAndTenancyTest extends TestCase
             ->getJson("/api/v1/_test/orgs/{$orgB->id}/admin-only")
             ->assertStatus(403);
 
-        // Operator A can access operator-area, but NOT admin-only
         $this->withToken($operatorToken)
             ->getJson("/api/v1/_test/orgs/{$orgA->id}/operator-area")
             ->assertOk()
@@ -154,12 +202,10 @@ class AuthAndTenancyTest extends TestCase
             ->getJson("/api/v1/_test/orgs/{$orgA->id}/admin-only")
             ->assertStatus(403);
 
-        // Participant A cannot access operator-area
         $this->withToken($participantToken)
             ->getJson("/api/v1/_test/orgs/{$orgA->id}/operator-area")
             ->assertStatus(403);
 
-        // /organizations lists only Org A for adminA
         $this->withToken($adminToken)
             ->getJson('/api/v1/organizations')
             ->assertOk()
