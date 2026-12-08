@@ -4,7 +4,9 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\OrganizationEventController;
+use App\Http\Controllers\Api\V1\OrganizationReservationController;
 use App\Http\Controllers\Api\V1\PublicEventController;
+use App\Http\Controllers\Api\V1\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -26,12 +28,18 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/me', [MeController::class, 'show']);
         Route::patch('/me', [MeController::class, 'update']);
+        Route::get('/me/registrations', [RegistrationController::class, 'myRegistrations']);
+
+        Route::post('/events/{event}/registrations', [RegistrationController::class, 'store']);
+        Route::post('/registrations/{registration}/cancel', [RegistrationController::class, 'cancel']);
 
         Route::get('/organizations', [OrganizationController::class, 'index']);
         Route::post('/organizations', [OrganizationController::class, 'store']);
 
-        Route::middleware('tenant:owner,admin,operator')
-            ->get('/organizations/{organization}/summary', [OrganizationController::class, 'summary']);
+        Route::middleware('tenant:owner,admin,operator')->group(function (): void {
+            Route::get('/organizations/{organization}/summary', [OrganizationController::class, 'summary']);
+            Route::get('/organizations/{organization}/events/{event}/reservations', [OrganizationReservationController::class, 'index']);
+        });
 
         Route::middleware('tenant:owner,admin')->group(function (): void {
             Route::get('/organizations/{organization}/events', [OrganizationEventController::class, 'index']);
