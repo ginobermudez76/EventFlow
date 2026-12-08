@@ -1,0 +1,1212 @@
+openapi: 3.1.0
+info:
+  title: EventFlow API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: >
+    Contrato REST v1 de EventFlow para el flujo académico de reservas de eventos:
+    autenticación y perfil, organizaciones, catálogo y administración de eventos,
+    reservas/cancelaciones e idempotencia, y registro de asistencia.
+    Los errores siguen RFC 9457 (`application/problem+json`).
+servers:
+  - url: /api/v1
+    description: API v1 base path
+
+tags:
+  - name: Health
+    description: Estado del servicio API
+  - name: Auth
+    description: Autenticación y perfil de usuario
+  - name: Organizations
+    description: Contexto multitenant y resumen de organización
+  - name: Events
+    description: Catálogo público y administración de eventos
+  - name: Registrations
+    description: Reservas y cancelaciones de participantes
+  - name: Attendance
+    description: Consulta y registro de asistencia
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Verificar estado del servicio API
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status:
+                        type: string
+                        example: ok
+        '400':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Iniciar sesión con credenciales
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Autenticación exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrar nueva cuenta de usuario
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Usuario registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Cerrar sesión y revocar token actual
+      operationId: logout
+      responses:
+        '204':
+          description: Sesión cerrada
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /me:
+    get:
+      tags: [Auth]
+      summary: Obtener perfil del usuario autenticado
+      operationId: getMe
+      responses:
+        '200':
+          description: Perfil del usuario
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeProfile'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    patch:
+      tags: [Auth]
+      summary: Actualizar perfil del usuario autenticado
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMeRequest'
+      responses:
+        '200':
+          description: Perfil actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /me/registrations:
+    get:
+      tags: [Registrations]
+      summary: Listar reservas del usuario autenticado
+      operationId: listMyRegistrations
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [confirmed, cancelled]
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Listado paginado de reservas del participante
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrations'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /organizations:
+    get:
+      tags: [Organizations]
+      summary: Listar organizaciones del usuario autenticado
+      operationId: listMyOrganizations
+      responses:
+        '200':
+          description: Organizaciones accesibles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /organizations/{organization}/summary:
+    get:
+      tags: [Organizations]
+      summary: Obtener resumen operativo de una organización
+      operationId: getOrganizationSummary
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+      responses:
+        '200':
+          description: Resumen de la organización
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationSummary'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /events:
+    get:
+      tags: [Events]
+      summary: Listar catálogo público de eventos
+      operationId: listPublishedEvents
+      security: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [published]
+            default: published
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: modality
+          in: query
+          schema:
+            $ref: '#/components/schemas/EventModality'
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [start_at, -start_at, title]
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Catálogo paginado de eventos publicados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventListItems'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /events/{slug}:
+    get:
+      tags: [Events]
+      summary: Obtener detalle público de un evento por slug
+      operationId: getEventBySlug
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detalle del evento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EventListItem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /events/{event}/registrations:
+    post:
+      tags: [Registrations]
+      summary: Crear una reserva para un evento publicado
+      operationId: createRegistration
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      responses:
+        '201':
+          description: Reserva confirmada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Registration'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /registrations/{registration}/cancel:
+    post:
+      tags: [Registrations]
+      summary: Cancelar una reserva propia o autorizada
+      operationId: cancelRegistration
+      parameters:
+        - $ref: '#/components/parameters/RegistrationIdParam'
+        - $ref: '#/components/parameters/OptionalIdempotencyKeyHeader'
+      responses:
+        '200':
+          description: Reserva cancelada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Registration'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /organizations/{organization}/events:
+    get:
+      tags: [Events]
+      summary: Listar eventos de una organización
+      operationId: listOrganizationEvents
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/EventStatus'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Listado paginado de eventos de la organización
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventListItems'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    post:
+      tags: [Events]
+      summary: Crear un evento en una organización
+      operationId: createOrganizationEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventFormPayload'
+      responses:
+        '201':
+          description: Evento creado en estado draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /organizations/{organization}/events/{event}:
+    get:
+      tags: [Events]
+      summary: Obtener detalle de un evento de la organización
+      operationId: getOrganizationEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+      responses:
+        '200':
+          description: Detalle del evento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EventListItem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    patch:
+      tags: [Events]
+      summary: Actualizar un evento de la organización
+      operationId: updateOrganizationEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventUpdatePayload'
+      responses:
+        '200':
+          description: Evento actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /organizations/{organization}/events/{event}/publish:
+    post:
+      tags: [Events]
+      summary: Publicar un evento en estado draft
+      operationId: publishEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+      responses:
+        '200':
+          description: Evento publicado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /organizations/{organization}/events/{event}/close:
+    post:
+      tags: [Events]
+      summary: Cerrar inscripciones de un evento publicado
+      operationId: closeEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+      responses:
+        '200':
+          description: Evento cerrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /organizations/{organization}/events/{event}/cancel:
+    post:
+      tags: [Events]
+      summary: Cancelar un evento de la organización
+      operationId: cancelEvent
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+      responses:
+        '200':
+          description: Evento cancelado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /organizations/{organization}/events/{event}/reservations:
+    get:
+      tags: [Registrations]
+      summary: Listar reservas de un evento de la organización
+      operationId: listEventReservations
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RegistrationStatus'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Reservas del evento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrations'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /organizations/{organization}/events/{event}/attendance:
+    get:
+      tags: [Attendance]
+      summary: Consultar lista de asistencia de un evento
+      operationId: listEventAttendance
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+        - name: filter
+          in: query
+          schema:
+            type: string
+            enum: [all, pending, present]
+            default: all
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Listado paginado de asistencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAttendanceEntries'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    post:
+      tags: [Attendance]
+      summary: Registrar asistencia de una reserva confirmada
+      operationId: markAttendance
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkAttendanceRequest'
+      responses:
+        '200':
+          description: Asistencia registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AttendanceEntry'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    OrganizationIdParam:
+      name: organization
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventIdParam:
+      name: event
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RegistrationIdParam:
+      name: registration
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPageParam:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Clave UUIDv4 única por operación para garantizar idempotencia.
+      schema:
+        type: string
+        format: uuid
+    OptionalIdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Clave UUIDv4 opcional para garantizar idempotencia en cancelaciones.
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    TenantRole:
+      type: string
+      enum: [owner, admin, operator, participant]
+
+    EventStatus:
+      type: string
+      enum: [draft, published, closed, cancelled]
+
+    EventModality:
+      type: string
+      enum: [in_person, virtual, hybrid]
+
+    EventVisibility:
+      type: string
+      enum: [public, private, unlisted]
+
+    RegistrationStatus:
+      type: string
+      enum: [confirmed, cancelled]
+
+    AttendanceStatus:
+      type: string
+      enum: [pending, present]
+
+    User:
+      type: object
+      required: [id, first_name, last_name, email, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+
+    Organization:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+
+    Membership:
+      type: object
+      required: [organization, role]
+      properties:
+        organization:
+          $ref: '#/components/schemas/Organization'
+        role:
+          $ref: '#/components/schemas/TenantRole'
+
+    AuthResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [user, token, memberships, global_role]
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            token:
+              type: string
+            memberships:
+              type: array
+              items:
+                $ref: '#/components/schemas/Membership'
+            global_role:
+              type: [string, 'null']
+
+    MeProfile:
+      type: object
+      required: [user, memberships, global_role]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+        global_role:
+          type: [string, 'null']
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    RegisterRequest:
+      type: object
+      required: [first_name, last_name, email, password, password_confirmation]
+      properties:
+        first_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+        password_confirmation:
+          type: string
+          format: password
+
+    UpdateMeRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+
+    Event:
+      type: object
+      required:
+        - id
+        - organization
+        - title
+        - slug
+        - description
+        - status
+        - modality
+        - visibility
+        - timezone
+        - start_at
+        - end_at
+        - confirmed_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization:
+          $ref: '#/components/schemas/Organization'
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        modality:
+          $ref: '#/components/schemas/EventModality'
+        visibility:
+          $ref: '#/components/schemas/EventVisibility'
+        location:
+          type: [string, 'null']
+        timezone:
+          type: string
+          example: America/Bogota
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        registration_opens_at:
+          type: [string, 'null']
+          format: date-time
+        registration_closes_at:
+          type: [string, 'null']
+          format: date-time
+        capacity:
+          type: [integer, 'null']
+          minimum: 1
+        confirmed_count:
+          type: integer
+          minimum: 0
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        cancelled_at:
+          type: [string, 'null']
+          format: date-time
+
+    EventListItem:
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          required: [reservations_count]
+          properties:
+            reservations_count:
+              type: integer
+              minimum: 0
+
+    EventFormPayload:
+      type: object
+      required: [title, description, modality, visibility, start_at, end_at]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        modality:
+          $ref: '#/components/schemas/EventModality'
+        visibility:
+          $ref: '#/components/schemas/EventVisibility'
+        location:
+          type: [string, 'null']
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        registration_opens_at:
+          type: [string, 'null']
+          format: date-time
+        registration_closes_at:
+          type: [string, 'null']
+          format: date-time
+        capacity:
+          type: [integer, 'null']
+          minimum: 1
+
+    EventUpdatePayload:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        modality:
+          $ref: '#/components/schemas/EventModality'
+        visibility:
+          $ref: '#/components/schemas/EventVisibility'
+        location:
+          type: [string, 'null']
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        registration_opens_at:
+          type: [string, 'null']
+          format: date-time
+        registration_closes_at:
+          type: [string, 'null']
+          format: date-time
+        capacity:
+          type: [integer, 'null']
+          minimum: 1
+
+    Registration:
+      type: object
+      required: [id, event, participant, status, attendance, registered_at, cancelled_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        event:
+          $ref: '#/components/schemas/Event'
+        participant:
+          $ref: '#/components/schemas/User'
+        status:
+          $ref: '#/components/schemas/RegistrationStatus'
+        attendance:
+          $ref: '#/components/schemas/AttendanceStatus'
+        registered_at:
+          type: string
+          format: date-time
+        cancelled_at:
+          type: [string, 'null']
+          format: date-time
+
+    AttendanceEntry:
+      type: object
+      required: [registration, attendance]
+      properties:
+        registration:
+          $ref: '#/components/schemas/Registration'
+        attendance:
+          $ref: '#/components/schemas/AttendanceStatus'
+
+    MarkAttendanceRequest:
+      type: object
+      required: [registration_id]
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+
+    OrganizationSummary:
+      type: object
+      required: [organization, published_events, upcoming_events, active_registrations, upcoming]
+      properties:
+        organization:
+          $ref: '#/components/schemas/Organization'
+        published_events:
+          type: integer
+          minimum: 0
+        upcoming_events:
+          type: integer
+          minimum: 0
+        active_registrations:
+          type: integer
+          minimum: 0
+        upcoming:
+          type: array
+          items:
+            type: object
+            required: [id, title, slug, status, start_at, end_at, modality, location]
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              slug:
+                type: string
+              status:
+                $ref: '#/components/schemas/EventStatus'
+              start_at:
+                type: string
+                format: date-time
+              end_at:
+                type: string
+                format: date-time
+              modality:
+                $ref: '#/components/schemas/EventModality'
+              location:
+                type: [string, 'null']
+
+    PaginationMeta:
+      type: object
+      required: [current_page, last_page, per_page, total]
+      properties:
+        current_page:
+          type: integer
+        last_page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+
+    PaginatedEventListItems:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventListItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedRegistrations:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Registration'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedAttendanceEntries:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendanceEntry'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+  responses:
+    UnauthorizedProblem:
+      description: No autenticado
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/unauthenticated
+            title: Unauthenticated
+            status: 401
+            detail: Debes iniciar sesión para realizar esta operación.
+            instance: /api/v1/me
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+    ForbiddenProblem:
+      description: Sin autorización para el recurso o tenant
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/forbidden
+            title: Forbidden
+            status: 403
+            detail: No tienes permisos para operar sobre esta organización.
+            instance: /api/v1/organizations/550e8400-e29b-41d4-a716-446655440000/events
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+    NotFoundProblem:
+      description: Recurso inexistente o no accesible
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/not-found
+            title: Resource not found
+            status: 404
+            detail: El recurso solicitado no existe o no está disponible.
+            instance: /api/v1/events/inexistente
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+    ConflictProblem:
+      description: Conflicto de negocio (cupo agotado, reserva duplicada o transición inválida)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/registration-capacity-reached
+            title: Registration capacity reached
+            status: 409
+            detail: No hay cupos disponibles para este evento.
+            instance: /api/v1/events/550e8400-e29b-41d4-a716-446655440000/registrations
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+    ValidationProblem:
+      description: Error de validación de entrada
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/validation-error
+            title: Validation error
+            status: 422
+            detail: Los datos proporcionados no son válidos.
+            instance: /api/v1/auth/login
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+            errors:
+              email:
+                - El campo correo electrónico es obligatorio.
