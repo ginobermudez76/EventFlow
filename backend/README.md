@@ -38,7 +38,7 @@ php artisan key:generate
 
 ```dotenv
 DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
+DB_HOST=127.0.0.1 # ejecución de Artisan directamente en el host
 DB_PORT=5432
 DB_DATABASE=eventflow
 DB_USERNAME=eventflow
@@ -46,6 +46,10 @@ DB_PASSWORD=eventflow
 ```
 
 Si no tienes PostgreSQL instalado localmente, puedes levantar una instancia con Docker:
+
+Con Docker Compose del repositorio, usa `DB_HOST=postgres` dentro de `backend/.env`; la conexión de PostgreSQL queda publicada en el host como `127.0.0.1:5433`. Si ejecutas Artisan directamente en Windows contra esa base, usa `DB_HOST=127.0.0.1` y `DB_PORT=5433`.
+
+Si no tienes PostgreSQL instalado localmente y no usas el Compose completo, puedes levantar una instancia con Docker:
 
 ```bash
 docker run -d \
