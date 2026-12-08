@@ -6,9 +6,11 @@ use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organizations\StoreOrganizationRequest;
 use App\Http\Resources\OrganizationResource;
+use App\Models\Event;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +76,52 @@ class OrganizationController extends Controller
         return response()->json([
             'data' => new OrganizationResource($organization),
         ], 201);
+    }
+
+    public function summary(TenantContext $tenantContext): JsonResponse
+    {
+        $org = $tenantContext->organization();
+
+        $publishedEvents = Event::query()
+            ->where('organization_id', $org->id)
+            ->where('status', Event::STATUS_PUBLISHED)
+            ->count();
+
+        $upcomingEventsQuery = Event::query()
+            ->where('organization_id', $org->id)
+            ->where('status', Event::STATUS_PUBLISHED)
+            ->where('start_at', '>=', now());
+
+        $upcomingEvents = (clone $upcomingEventsQuery)->count();
+
+        $activeRegistrations = (int) Event::query()
+            ->where('organization_id', $org->id)
+            ->sum('confirmed_count');
+
+        $upcoming = $upcomingEventsQuery
+            ->orderBy('start_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (Event $event): array => [
+                'id' => $event->id,
+                'title' => $event->title,
+                'slug' => $event->slug,
+                'status' => $event->status,
+                'start_at' => $event->start_at?->toIso8601String(),
+                'end_at' => $event->end_at?->toIso8601String(),
+                'modality' => $event->modality,
+                'location' => $event->location,
+            ]);
+
+        return response()->json([
+            'data' => [
+                'organization' => new OrganizationResource($org),
+                'published_events' => $publishedEvents,
+                'upcoming_events' => $upcomingEvents,
+                'active_registrations' => $activeRegistrations,
+                'upcoming' => $upcoming,
+            ],
+        ]);
     }
 
     private function uniqueSlug(string $name): string
