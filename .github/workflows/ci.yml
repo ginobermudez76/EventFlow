@@ -41,6 +41,8 @@ jobs:
       - name: Prepare environment
         run: |
           cp .env.example .env
+          # GitHub-hosted jobs run on the runner, so service containers are reached via localhost.
+          sed -i 's/^DB_HOST=.*/DB_HOST=127.0.0.1/' .env
           sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=eventflow/' .env
           php artisan key:generate
 
