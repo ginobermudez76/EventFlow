@@ -43,3 +43,46 @@ El diseño contempla ampliar EventFlow con capacidades como listas de espera, pa
 Las decisiones se documentan en [Docs/ADRs](Docs/ADRs/). La delimitación entre el MVP académico y la evolución del producto está en [ADR-006_ACLARAMIENTO.md](Docs/ADR-006_ACLARAMIENTO.md), junto con el modelo de datos en [ADR-006.md](Docs/ADRs/ADR-006.md).
 
 Los ADR describen decisiones y propuestas de arquitectura; no implican por sí solos que todas las capacidades estén implementadas o aprobadas para la entrega actual.
+
+## Entorno local reproducible (Docker Compose)
+
+Para levantar PostgreSQL, el backend Laravel y el frontend React desde un checkout limpio (conforme a ADR-003 y ADR-015):
+
+1. Copiar las plantillas de entorno (sin secretos reales en Git):
+
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+
+Asegurar en `backend/.env` la contraseña local (`DB_PASSWORD=eventflow`) y en `frontend/.env` `VITE_API_URL=http://localhost:8000/api/v1`.
+
+2. Instalar dependencias iniciales de backend y frontend:
+
+```bash
+docker compose run --rm backend composer install
+docker compose run --rm backend php artisan key:generate
+docker compose run --rm frontend npm install
+```
+
+3. Levantar los servicios (`postgres`, `backend`, `frontend`):
+
+```bash
+docker compose up -d --build
+```
+
+4. Ejecutar las migraciones explícitamente (no se ejecutan de forma concurrente al arrancar el servidor web):
+
+```bash
+docker compose exec backend php artisan migrate
+```
+
+5. Accesos locales:
+   - Frontend SPA: `http://localhost:5173`
+   - Backend API / Health: `http://localhost:8000/api/v1/health` y `http://localhost:8000/up`
+   - PostgreSQL: `127.0.0.1:5432` (enlazado solo a loopback local, con volumen persistente `postgres_data`)
+
+### Desarrollo local vs. producción
+
+Este `docker-compose.yml` está diseñado exclusivamente para desarrollo y demostración local (`php artisan serve`, Vite dev server y credenciales locales de ejemplo). No constituye una topología de producción: el despliegue productivo requerirá imágenes optimizadas, servidor web/PHP-FPM o equivalente, gestión de secretos fuera del repositorio, TLS, respaldos de PostgreSQL y un proveedor definido según ADR-015.
