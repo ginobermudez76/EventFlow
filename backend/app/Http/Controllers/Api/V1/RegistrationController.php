@@ -25,7 +25,7 @@ class RegistrationController extends Controller
         $perPage = min(max((int) $request->integer('per_page', 20), 1), 100);
 
         $query = Registration::query()
-            ->with(['event.organization', 'participant'])
+            ->with(['event.organization', 'participant', 'attendance'])
             ->where('user_id', $user->id)
             ->orderByDesc('registered_at');
 

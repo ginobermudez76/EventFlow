@@ -21,7 +21,9 @@ class RegistrationResource extends JsonResource
             'event' => new EventResource($this->event),
             'participant' => new UserResource($this->participant),
             'status' => $this->status,
-            'attendance' => 'pending',
+            'attendance' => $this->relationLoaded('attendance')
+                ? ($this->attendance !== null ? 'present' : 'pending')
+                : ($this->attendance()->exists() ? 'present' : 'pending'),
             'registered_at' => $this->registered_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
         ];

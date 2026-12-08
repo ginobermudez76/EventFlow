@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizationController;
@@ -39,6 +40,8 @@ Route::prefix('v1')->group(function (): void {
         Route::middleware('tenant:owner,admin,operator')->group(function (): void {
             Route::get('/organizations/{organization}/summary', [OrganizationController::class, 'summary']);
             Route::get('/organizations/{organization}/events/{event}/reservations', [OrganizationReservationController::class, 'index']);
+            Route::get('/organizations/{organization}/events/{event}/attendance', [AttendanceController::class, 'index']);
+            Route::post('/organizations/{organization}/events/{event}/attendance', [AttendanceController::class, 'store']);
         });
 
         Route::middleware('tenant:owner,admin')->group(function (): void {

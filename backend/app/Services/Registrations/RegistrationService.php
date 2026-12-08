@@ -88,7 +88,7 @@ final class RegistrationService
 
             $event->increment('confirmed_count');
 
-            return $registration->load(['event.organization', 'participant']);
+            return $registration->load(['event.organization', 'participant', 'attendance']);
         });
     }
 
@@ -113,7 +113,7 @@ final class RegistrationService
             }
 
             if ($registration->status === Registration::STATUS_CANCELLED) {
-                return $registration->load(['event.organization', 'participant']);
+                return $registration->load(['event.organization', 'participant', 'attendance']);
             }
 
             $event = Event::query()
@@ -129,7 +129,7 @@ final class RegistrationService
                 $event->decrement('confirmed_count');
             }
 
-            return $registration->load(['event.organization', 'participant']);
+            return $registration->load(['event.organization', 'participant', 'attendance']);
         });
     }
 }

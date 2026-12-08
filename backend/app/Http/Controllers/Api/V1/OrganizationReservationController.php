@@ -30,7 +30,7 @@ class OrganizationReservationController extends Controller
         $perPage = min(max((int) $request->integer('per_page', 20), 1), 100);
 
         $query = Registration::query()
-            ->with(['event.organization', 'participant'])
+            ->with(['event.organization', 'participant', 'attendance'])
             ->where('event_id', $eventRecord->id);
 
         if ($status = $request->string('status')->trim()->toString()) {
