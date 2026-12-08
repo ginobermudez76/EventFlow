@@ -55,10 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }, [])
 
-  const signIn = useCallback((next: Session) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    setSession(next)
-  }, [])
+  const signIn = useCallback(
+    (next: Session) => {
+      queryClient.clear()
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      setSession(next)
+    },
+    [queryClient],
+  )
 
   const signOut = useCallback(async () => {
     try {
@@ -76,8 +80,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const me = await apiData<{ user: User; memberships: Membership[]; global_role: string | null }>('/me', {
       token: session.token,
     })
-    setSession({ ...session, user: me.user, memberships: me.memberships, global_role: me.global_role })
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...session, user: me.user, memberships: me.memberships }))
+    const updated = { ...session, user: me.user, memberships: me.memberships, global_role: me.global_role }
+    setSession(updated)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
   }, [session])
 
   const value = useMemo(
