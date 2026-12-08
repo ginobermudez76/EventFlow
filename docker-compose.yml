@@ -7,7 +7,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-eventflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventflow}
     ports:
-      - "127.0.0.1:5432:5432"
+      # Evita chocar con instancias PostgreSQL existentes en el host.
+      # Los contenedores siguen conectándose por el puerto interno 5432.
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,6 +25,7 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
     environment:
       APP_ENV: local
       DB_CONNECTION: pgsql
@@ -52,6 +55,7 @@ services:
     command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=90"]
     volumes:
       - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
     environment:
       APP_ENV: local
       DB_CONNECTION: pgsql
@@ -73,6 +77,7 @@ services:
     working_dir: /app
     volumes:
       - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8000/api/v1}
     ports:
@@ -82,4 +87,6 @@ services:
         condition: service_healthy
 
 volumes:
+  backend_vendor:
+  frontend_node_modules:
   postgres_data:

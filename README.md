@@ -50,7 +50,7 @@ Requisitos: Docker Compose, Git y pnpm/npm para operaciones locales opcionales.
    ```bash
    docker compose run --rm backend composer install
    docker compose run --rm backend php artisan key:generate
-   docker compose run --rm frontend npm install
+   docker compose run --rm frontend npm install --package-lock=false
    docker compose up -d --build
    ```
 
@@ -60,6 +60,10 @@ Requisitos: Docker Compose, Git y pnpm/npm para operaciones locales opcionales.
    docker compose exec backend php artisan migrate
    docker compose exec backend php artisan db:seed
    ```
+
+   La base de Compose queda expuesta en `127.0.0.1:5433` para evitar conflictos con PostgreSQL que ya esté usando el puerto `5432` del host. Backend, worker y frontend se conectan por la red interna de Compose.
+
+   Composer y npm guardan sus dependencias en volúmenes Docker nombrados; así se instalan para Linux dentro del contenedor y no se mezclan con dependencias del host.
 
    El seeder idempotente crea `owner@eventflow.test` y `participante@eventflow.test`; la contraseña local por defecto es `ChangeMe123!` y puede cambiarse con `EVENTFLOW_DEMO_PASSWORD`. No reutilices esas credenciales en entornos compartidos.
 
