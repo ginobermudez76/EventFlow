@@ -10,7 +10,7 @@ Este documento describe la interfaz que debe representarse en los mockups de Eve
 
 El recorrido académico es: **publicar evento → consultar evento → reservar cupo → cancelar o conservar la reserva → registrar asistencia**. La interfaz es una SPA en español; la API sigue siendo responsable de validar disponibilidad, permisos y aislamiento.
 
-No incluir en los mockups académicos pagos, checkout, reembolsos, lista de espera, QR, notificaciones, métricas SaaS, gestión global de tenants ni flujos de superadministrador. Si se necesitan imágenes futuras de esas funciones, se deben producir como una serie aparte.
+El set inicial de mockups académicos se diseñó antes de ampliar el alcance; por eso sus pantallas no representaban lista de espera, QR ni avisos. La implementación vigente sí incluye esos tres flujos y se describen en la sección 11 como extensión visual compatible. Pagos, checkout, reembolsos, métricas SaaS, gestión global de tenants y superadministración siguen fuera de alcance.
 
 ## 2. Usuarios y navegación
 
@@ -334,6 +334,30 @@ V-09 puede derivarse del sistema visual de V-07 y V-10.
 
 ## 10. Instrucción base para el generador de mockups
 
-> Diseña una pantalla de la SPA EventFlow, plataforma en español para reservas de eventos de organizaciones. Sigue la especificación visual de `Docs/FRONTEND_MOCKUPS_SPEC.md`: estilo SaaS limpio, fondo gris muy claro, superficies blancas, tinta azul petróleo, acento verde azulado `#0F766E`, bordes sutiles, tipografía sans serif e iconos lineales. Mantén consistencia con el encabezado público o el panel administrativo según la vista. Usa datos de ejemplo de Comunidad Tech Ecuador y Encuentro de Innovación Digital. Diseña para el tamaño indicado, conserva jerarquía, estados y acciones descritos para la vista específica. No inventes pagos, QR, lista de espera, métricas financieras, datos ni botones que no aparezcan en la especificación. El resultado debe parecer un mockup de producto real, con texto legible en español y controles alineados.
+> Diseña una pantalla de la SPA EventFlow, plataforma en español para reservas de eventos de organizaciones. Sigue la especificación visual de `Docs/FRONTEND_MOCKUPS_SPEC.md`: estilo SaaS limpio, fondo gris muy claro, superficies blancas, tinta azul petróleo, acento verde azulado `#0F766E`, bordes sutiles, tipografía sans serif e iconos lineales. Mantén consistencia con el encabezado público o el panel administrativo según la vista. Usa datos de ejemplo de Comunidad Tech Ecuador y Encuentro de Innovación Digital. Diseña para el tamaño indicado, conserva jerarquía, estados y acciones descritos para la vista específica. No inventes pagos, métricas financieras, datos ni botones que no aparezcan en la especificación. El resultado debe parecer un mockup de producto real, con texto legible en español y controles alineados.
 
 Para cada generación, añadir al prompt: **ID y nombre de vista**, **rol**, **viewport**, **estado exacto** (normal, modal, vacío, error) y cualquier cambio de contenido requerido. Generar una vista por imagen; no combinar varias pantallas en un collage salvo que se solicite una comparación.
+
+## 11. Extensión implementada: espera, QR, avisos y miembros
+
+Estas vistas amplían el set inicial y forman parte del alcance académico actualizado en ADR-006:
+
+### V-12 Detalle de evento lleno con lista habilitada
+
+Mostrar el estado **Lista de espera abierta**, explicar que la promoción es manual y presentar **Unirme a la lista de espera**. Confirmación por modal; después, indicar el número de posición FIFO y que llegará un aviso al cambiar el estado. Si la espera está desactivada, conservar el estado sin cupos y ocultar la acción.
+
+### V-13 Mis reservas con una reserva en espera y una confirmada
+
+La reserva en espera muestra posición, estado y acción para cancelar. La reserva confirmada ofrece **Mostrar QR**; el panel resultante muestra el código, su vencimiento y que es de un solo uso. No mostrar QR para reservas canceladas o en espera.
+
+### V-14 Check-in del panel con lectura QR
+
+En la vista de asistencia incluir **Abrir cámara**, un marco de escaneo y el campo alternativo **Pegar contenido del QR**. Un QR válido muestra participante/evento y confirma el check-in; los tokens vencidos, revocados, usados o de otro evento presentan un error recuperable. En móvil usar primero cámara trasera y mantener controles cómodos al tacto.
+
+### V-15 Avisos del participante
+
+Añadir control **Avisos** al encabezado autenticado con contador de no leídos. El menú se despliega bajo el control en escritorio y se integra al menú móvil; cada elemento muestra título, mensaje y estado leído/no leído.
+
+### V-16 Miembros de organización
+
+Vista restringida a propietario/administrador con listado adaptable, correo, rol y estado. Formulario superior para añadir una cuenta ya registrada; acciones para cambiar rol, suspender o reactivar. En móvil, cada miembro pasa a tarjeta y las acciones permanecen visibles sin scroll horizontal.

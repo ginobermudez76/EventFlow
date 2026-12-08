@@ -7,6 +7,7 @@ use App\Http\Resources\RegistrationResource;
 use App\Models\Registration;
 use App\Models\User;
 use App\Services\Idempotency\IdempotencyService;
+use App\Services\QrCodes\RegistrationQrCodeService;
 use App\Services\Registrations\RegistrationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class RegistrationController extends Controller
     public function __construct(
         private readonly RegistrationService $registrationService,
         private readonly IdempotencyService $idempotencyService,
+        private readonly RegistrationQrCodeService $qrCodeService,
     ) {}
 
     public function myRegistrations(Request $request): JsonResponse
@@ -88,5 +90,14 @@ class RegistrationController extends Controller
             },
             required: false,
         );
+    }
+
+    public function qr(Request $request, string $registration): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $qr = $this->qrCodeService->issue($user, $registration);
+
+        return response()->json(['data' => $qr], 201);
     }
 }

@@ -67,13 +67,20 @@ class AttendanceController extends Controller
         /** @var User $actor */
         $actor = $request->user();
         $org = $this->tenantContext->organization();
-        $registrationId = $request->string('registration_id')->toString();
+        $registrationId = $request->input('registration_id');
+        $qrToken = $request->input('qr_token');
 
         return $this->idempotencyService->execute(
             $actor,
             $request,
-            function () use ($actor, $org, $event, $registrationId, $request): array {
-                $registration = $this->attendanceService->markPresent($actor, $org, $event, $registrationId);
+            function () use ($actor, $org, $event, $registrationId, $qrToken, $request): array {
+                $registration = $this->attendanceService->markPresent(
+                    $actor,
+                    $org,
+                    $event,
+                    is_string($registrationId) ? $registrationId : null,
+                    is_string($qrToken) ? $qrToken : null,
+                );
 
                 return [
                     'status' => 200,

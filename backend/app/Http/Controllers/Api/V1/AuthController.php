@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Http\Requests\Auth\RefreshRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\MembershipResource;
 use App\Http\Resources\UserResource;
@@ -47,15 +46,14 @@ class AuthController extends Controller
 
         $tokens = $this->jwtService->issueTokenPair($user);
 
-        return response()->json([
+        return $this->withRefreshCookie(response()->json([
             'data' => [
                 'user' => new UserResource($user),
                 'token' => $tokens['token'],
-                'refresh_token' => $tokens['refresh_token'],
                 'memberships' => [],
                 'global_role' => null,
             ],
-        ], 201);
+        ], 201), $tokens['refresh_token']);
     }
 
     /**
@@ -80,51 +78,76 @@ class AuthController extends Controller
         $tokens = $this->jwtService->issueTokenPair($user);
         $memberships = $user->activeMemberships()->with('organization')->get();
 
-        return response()->json([
+        return $this->withRefreshCookie(response()->json([
             'data' => [
                 'user' => new UserResource($user),
                 'token' => $tokens['token'],
-                'refresh_token' => $tokens['refresh_token'],
                 'memberships' => MembershipResource::collection($memberships),
                 'global_role' => null,
             ],
-        ]);
+        ]), $tokens['refresh_token']);
     }
 
     public function logout(Request $request): Response
     {
+        $accessToken = $request->bearerToken();
+        if (is_string($accessToken) && $accessToken !== '') {
+            $this->jwtService->revokeTokenString($accessToken);
+        }
+
         $jti = $request->attributes->get('jwt_jti');
         if (is_string($jti) && $jti !== '') {
             $this->jwtService->revoke($jti);
         }
 
-        $refreshToken = $request->input('refresh_token');
+        $refreshToken = $request->cookie((string) config('jwt.refresh_cookie_name'));
         if (is_string($refreshToken) && $refreshToken !== '') {
             $this->jwtService->revokeTokenString($refreshToken);
         }
 
-        return response()->noContent();
+        return $this->withRefreshCookie(response()->noContent(), '', 0);
     }
 
     /**
      * @throws AuthenticationException
      */
-    public function refresh(RefreshRequest $request): JsonResponse
+    public function refresh(Request $request): JsonResponse
     {
+        $refreshToken = $request->cookie((string) config('jwt.refresh_cookie_name'));
+        if (! is_string($refreshToken) || $refreshToken === '') {
+            throw new AuthenticationException('La sesión de renovación no está disponible.');
+        }
+
         $rotated = $this->jwtService->rotateRefreshToken(
-            $request->string('refresh_token')->toString(),
+            $refreshToken,
         );
 
         $memberships = $rotated['user']->activeMemberships()->with('organization')->get();
 
-        return response()->json([
+        return $this->withRefreshCookie(response()->json([
             'data' => [
                 'user' => new UserResource($rotated['user']),
                 'token' => $rotated['token'],
-                'refresh_token' => $rotated['refresh_token'],
                 'memberships' => MembershipResource::collection($memberships),
                 'global_role' => null,
             ],
-        ]);
+        ]), $rotated['refresh_token']);
+    }
+
+    private function withRefreshCookie(JsonResponse|Response $response, string $token, ?int $minutes = null): JsonResponse|Response
+    {
+        $ttl = $minutes ?? (int) config('jwt.refresh_ttl_minutes', 20160);
+
+        return $response->withCookie(cookie(
+            (string) config('jwt.refresh_cookie_name'),
+            $token,
+            $ttl,
+            '/api/v1/auth',
+            config('jwt.refresh_cookie_domain'),
+            (bool) config('jwt.refresh_cookie_secure'),
+            true,
+            false,
+            (string) config('jwt.refresh_cookie_same_site'),
+        ));
     }
 }

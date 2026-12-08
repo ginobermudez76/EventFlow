@@ -26,6 +26,7 @@ function EventDetailPage() {
   const queryClient = useQueryClient()
   const [modal, setModal] = useState<ModalKind>('')
   const [modalError, setModalError] = useState('')
+  const [successRegistration, setSuccessRegistration] = useState<Awaited<ReturnType<typeof createRegistration>> | null>(null)
 
   const { data: event, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.events.detail(slug),
@@ -35,8 +36,9 @@ function EventDetailPage() {
 
   const reserve = useMutation({
     mutationFn: () => createRegistration(event!.id, session!.token),
-    onSuccess: () => {
+    onSuccess: (registration) => {
       setModalError('')
+      setSuccessRegistration(registration)
       setModal('success')
       queryClient.invalidateQueries({ queryKey: queryKeys.events.detail(slug) })
       queryClient.invalidateQueries({ queryKey: ['registrations'] })
@@ -69,6 +71,8 @@ function EventDetailPage() {
     (event.registration_closes_at && new Date(event.registration_closes_at) < new Date()) ||
     (event.registration_opens_at && new Date(event.registration_opens_at) > new Date())
   const canReserve = event.status === 'published' && !soldOut && !windowClosed
+  const canJoinWaitlist = event.status === 'published' && soldOut && event.waitlist_enabled && !windowClosed
+  const canRequestSpot = canReserve || canJoinWaitlist
 
   const onReserveClick = () => {
     if (!session) {
@@ -120,14 +124,14 @@ function EventDetailPage() {
         </article>
         <aside className="surface booking p-5 sm:p-6">
           {event.status === 'published' && !closed && (
-            <Badge tone={canReserve ? 'green' : 'neutral'}>
-              {canReserve ? 'Inscripciones abiertas' : soldOut ? 'Sin cupos' : 'Inscripciones cerradas'}
+            <Badge tone={canReserve ? 'green' : canJoinWaitlist ? 'amber' : 'neutral'}>
+              {canReserve ? 'Inscripciones abiertas' : canJoinWaitlist ? 'Lista de espera abierta' : soldOut ? 'Sin cupos' : 'Inscripciones cerradas'}
             </Badge>
           )}
           {closed && <Badge tone="red">{event.status === 'cancelled' ? 'Evento cancelado' : 'Inscripciones cerradas'}</Badge>}
           <h2 className="mt-4">Reserva tu cupo</h2>
           {soldOut ? (
-            <p className="my-3 text-muted">Ya no quedan cupos</p>
+              <p className="my-3 text-muted">{canJoinWaitlist ? 'No quedan cupos. Puedes unirte a la lista y el equipo podrá promoverte manualmente si se libera uno.' : 'Ya no quedan cupos.'}</p>
           ) : (
             <p className="my-3 text-muted">
               <strong className="text-ink">{spotsLeft ?? 'Cupos ilimitados'}</strong>{' '}
@@ -137,9 +141,9 @@ function EventDetailPage() {
           {event.status === 'cancelled' && (
             <p className="my-3 text-[#b42318]">Este evento fue cancelado. Las reservas existentes se conservan en tu historial.</p>
           )}
-          {canReserve && (
+          {canRequestSpot && (
             <Button onClick={onReserveClick} disabled={reserve.isPending}>
-              {reserve.isPending ? 'Reservando…' : 'Reservar mi cupo'}
+              {reserve.isPending ? 'Procesando…' : canJoinWaitlist ? 'Unirme a la lista de espera' : 'Reservar mi cupo'}
             </Button>
           )}
         </aside>
@@ -171,13 +175,14 @@ function EventDetailPage() {
       )}
 
       {modal === 'success' && (
-        <Modal title="Reserva confirmada" onClose={() => setModal('')}>
+        <Modal title={successRegistration?.status === 'waitlisted' ? 'Te uniste a la lista de espera' : 'Reserva confirmada'} onClose={() => setModal('')}>
           <div className="mt-4 grid gap-2">
             <p className="flex items-center gap-2 font-semibold text-[#106147]">
-              <Badge tone="green">Confirmada</Badge>
+              {successRegistration?.status === 'waitlisted' ? <Badge tone="amber">Lista de espera</Badge> : <Badge tone="green">Confirmada</Badge>}
             </p>
             <strong>{event.title}</strong>
             <p className="text-muted">{formatEventDate(event.start_at, event.timezone)}</p>
+            {successRegistration?.status === 'waitlisted' && <p className="text-muted">Tu posición actual es {successRegistration.waitlist_position ?? 'pendiente'}. Te notificaremos si se libera un cupo.</p>}
           </div>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setModal('')}>

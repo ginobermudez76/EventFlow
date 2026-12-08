@@ -10,6 +10,7 @@ const EVENT_STATUS: Record<EventStatus, { label: string; tone: BadgeTone }> = {
 
 const REGISTRATION_STATUS: Record<RegistrationStatus, { label: string; tone: BadgeTone }> = {
   confirmed: { label: 'Confirmada', tone: 'green' },
+  waitlisted: { label: 'Lista de espera', tone: 'amber' },
   cancelled: { label: 'Cancelada', tone: 'red' },
 }
 

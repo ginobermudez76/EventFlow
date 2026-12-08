@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getOrganizationEvent } from '../../../../features/events/services/events'
@@ -61,7 +61,7 @@ function AttendancePage() {
   })
 
   const mark = useMutation({
-    mutationFn: (registrationId: string) => markAttendance(orgId, eventId, registrationId, session!.token),
+    mutationFn: (input: { registrationId?: string; qrToken?: string }) => markAttendance(orgId, eventId, input, session!.token),
     onSuccess: () => {
       setToMark(null)
       notify('Asistencia registrada')
@@ -129,6 +129,8 @@ function AttendancePage() {
           </p>
         </div>
       </div>
+
+      <QrAttendanceScanner onScan={(qrToken) => mark.mutate({ qrToken })} pending={mark.isPending} />
 
       <div className="surface">
         <form
@@ -205,7 +207,7 @@ function AttendancePage() {
             <Button variant="secondary" onClick={() => setToMark(null)} disabled={mark.isPending}>
               Volver
             </Button>
-            <Button onClick={() => mark.mutate(toMark.registration.id)} disabled={mark.isPending}>
+            <Button onClick={() => mark.mutate({ registrationId: toMark.registration.id })} disabled={mark.isPending}>
               {mark.isPending ? 'Registrando…' : 'Confirmar asistencia'}
             </Button>
           </div>
@@ -213,6 +215,52 @@ function AttendancePage() {
       )}
     </>
   )
+}
+
+interface NativeBarcodeDetector {
+  detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>
+}
+
+interface NativeBarcodeDetectorConstructor {
+  new (options?: { formats: string[] }): NativeBarcodeDetector
+}
+
+function QrAttendanceScanner({ onScan, pending }: { onScan: (token: string) => void; pending: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [manualToken, setManualToken] = useState('')
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const onScanRef = useRef(onScan)
+
+  useEffect(() => { onScanRef.current = onScan }, [onScan])
+
+  useEffect(() => {
+    if (!open) return
+    const Detector = (window as Window & { BarcodeDetector?: NativeBarcodeDetectorConstructor }).BarcodeDetector
+    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+      setError('Este navegador no permite escanear con cámara. Puedes pegar el contenido del QR a continuación.')
+      return
+    }
+    let alive = true
+    let stream: MediaStream | null = null
+    let frame = 0
+    const detector = new Detector({ formats: ['qr_code'] })
+    const scan = async () => {
+      const video = videoRef.current
+      if (!alive || !video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) { frame = requestAnimationFrame(scan); return }
+      try {
+        const codes = await detector.detect(video)
+        if (codes[0]?.rawValue) { onScanRef.current(codes[0].rawValue); setOpen(false); return }
+      } catch { /* Frames without a readable QR are expected while scanning. */ }
+      frame = requestAnimationFrame(scan)
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then((media) => { stream = media; if (videoRef.current) { videoRef.current.srcObject = media; void videoRef.current.play() }; void scan() })
+      .catch(() => setError('No se pudo abrir la cámara. Revisa los permisos o usa el campo manual.'))
+    return () => { alive = false; cancelAnimationFrame(frame); stream?.getTracks().forEach((track) => track.stop()) }
+  }, [open])
+
+  return <section className="surface mb-6 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Registrar con código QR</h2><p className="text-sm text-muted">El código se valida contra este evento y solo puede usarse una vez.</p></div><Button variant="secondary" onClick={() => { setError(''); setOpen(!open) }}>{open ? 'Cerrar cámara' : 'Abrir cámara'}</Button></div>{open && <video ref={videoRef} className="mt-4 max-h-72 w-full rounded-xl bg-black object-contain" muted playsInline />}{error && <p className="mt-3 text-sm text-amber-800">{error}</p>}<form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const value = manualToken.trim(); if (value) { onScan(value); setManualToken('') } }}><input className="min-w-0 flex-1" aria-label="Contenido del código QR" placeholder="Pega el contenido del QR" value={manualToken} onChange={(e) => setManualToken(e.target.value)} /><Button type="submit" disabled={pending || !manualToken.trim()}>{pending ? 'Validando…' : 'Validar QR'}</Button></form></section>
 }
 
 function AttendanceRow({

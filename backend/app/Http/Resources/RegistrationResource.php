@@ -21,6 +21,7 @@ class RegistrationResource extends JsonResource
             'event' => new EventResource($this->event),
             'participant' => new UserResource($this->participant),
             'status' => $this->status,
+            'waitlist_position' => $this->waitlist_position,
             'attendance' => $this->relationLoaded('attendance')
                 ? ($this->attendance !== null ? 'present' : 'pending')
                 : ($this->attendance()->exists() ? 'present' : 'pending'),

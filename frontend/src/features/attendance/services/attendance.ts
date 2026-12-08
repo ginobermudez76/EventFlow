@@ -32,14 +32,14 @@ export function listEventReservations(
 export function markAttendance(
   orgId: string,
   eventId: string,
-  registrationId: string,
+  input: { registrationId?: string; qrToken?: string },
   token: string,
 ): Promise<{ registration: Registration; attendance: string }> {
   return apiRequest<{ data: { registration: Registration; attendance: string } }>(
     `/organizations/${orgId}/events/${eventId}/attendance`,
     {
       method: 'POST',
-      body: { registration_id: registrationId },
+      body: { registration_id: input.registrationId, qr_token: input.qrToken },
       token,
       headers: { 'Idempotency-Key': newIdempotencyKey() },
     },

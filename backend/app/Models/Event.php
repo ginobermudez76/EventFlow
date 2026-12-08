@@ -36,6 +36,7 @@ class Event extends Model
         'registration_closes_at',
         'capacity',
         'confirmed_count',
+        'waitlist_enabled',
         'published_at',
         'cancelled_at',
     ];
@@ -45,6 +46,7 @@ class Event extends Model
         return [
             'capacity' => 'integer',
             'confirmed_count' => 'integer',
+            'waitlist_enabled' => 'boolean',
             'start_at' => 'datetime',
             'end_at' => 'datetime',
             'registration_opens_at' => 'datetime',

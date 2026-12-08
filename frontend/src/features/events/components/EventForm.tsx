@@ -107,6 +107,10 @@ export function EventForm({
         >
           <TextInput type="number" min={1} {...register('capacity')} />
         </Field>
+        <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-4">
+          <input type="checkbox" {...register('waitlist_enabled')} className="mt-1" />
+          <span><strong>Activar lista de espera</strong><span className="block text-sm text-muted">Cuando se llene el evento, las nuevas solicitudes quedarán en cola y el equipo podrá promoverlas manualmente.</span></span>
+        </label>
       </section>
 
       <div className="form-actions">

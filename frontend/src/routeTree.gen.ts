@@ -15,6 +15,7 @@ import { Route as PublicRouteRouteImport } from './routes/_public/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AdminOrganizationIndexRouteImport } from './routes/_admin/organization/index'
+import { Route as AdminOrganizationMembersRouteImport } from './routes/_admin/organization/members'
 import { Route as PublicEventsIndexRouteImport } from './routes/_public/events/index'
 import { Route as PublicEventsSlugRouteImport } from './routes/_public/events/$slug'
 import { Route as PublicMyReservationsRouteImport } from './routes/_public/my/reservations'
@@ -53,6 +54,12 @@ const AdminOrganizationIndexRoute = AdminOrganizationIndexRouteImport.update({
   path: '/organization/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminOrganizationMembersRoute =
+  AdminOrganizationMembersRouteImport.update({
+    id: '/organization/members',
+    path: '/organization/members',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 const PublicEventsIndexRoute = PublicEventsIndexRouteImport.update({
   id: '/events/',
   path: '/events/',
@@ -109,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/organization/members': typeof AdminOrganizationMembersRoute
   '/events/$slug': typeof PublicEventsSlugRoute
   '/my/reservations': typeof PublicMyReservationsRoute
   '/organization/': typeof AdminOrganizationIndexRoute
@@ -124,6 +132,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/organization/members': typeof AdminOrganizationMembersRoute
   '/events/$slug': typeof PublicEventsSlugRoute
   '/my/reservations': typeof PublicMyReservationsRoute
   '/organization': typeof AdminOrganizationIndexRoute
@@ -142,6 +151,7 @@ export interface FileRoutesById {
   '/_public': typeof PublicRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/_admin/organization/members': typeof AdminOrganizationMembersRoute
   '/_public/events/$slug': typeof PublicEventsSlugRoute
   '/_public/my/reservations': typeof PublicMyReservationsRoute
   '/_admin/organization/': typeof AdminOrganizationIndexRoute
@@ -159,6 +169,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
+    | '/organization/members'
     | '/events/$slug'
     | '/my/reservations'
     | '/organization/'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
+    | '/organization/members'
     | '/events/$slug'
     | '/my/reservations'
     | '/organization'
@@ -191,6 +203,7 @@ export interface FileRouteTypes {
     | '/_public'
     | '/login'
     | '/register'
+    | '/_admin/organization/members'
     | '/_public/events/$slug'
     | '/_public/my/reservations'
     | '/_admin/organization/'
@@ -253,6 +266,13 @@ declare module '@tanstack/react-router' {
       path: '/organization'
       fullPath: '/organization/'
       preLoaderRoute: typeof AdminOrganizationIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/_admin/organization/members': {
+      id: '/_admin/organization/members'
+      path: '/organization/members'
+      fullPath: '/organization/members'
+      preLoaderRoute: typeof AdminOrganizationMembersRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/_public/events/': {
@@ -343,6 +363,7 @@ const AdminOrganizationEventsEventIdRouteWithChildren =
   )
 
 interface AdminRouteRouteChildren {
+  AdminOrganizationMembersRoute: typeof AdminOrganizationMembersRoute
   AdminOrganizationIndexRoute: typeof AdminOrganizationIndexRoute
   AdminOrganizationEventsEventIdRoute: typeof AdminOrganizationEventsEventIdRouteWithChildren
   AdminOrganizationEventsNewRoute: typeof AdminOrganizationEventsNewRoute
@@ -350,6 +371,7 @@ interface AdminRouteRouteChildren {
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminOrganizationMembersRoute: AdminOrganizationMembersRoute,
   AdminOrganizationIndexRoute: AdminOrganizationIndexRoute,
   AdminOrganizationEventsEventIdRoute:
     AdminOrganizationEventsEventIdRouteWithChildren,

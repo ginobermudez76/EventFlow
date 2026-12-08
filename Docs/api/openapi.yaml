@@ -6,9 +6,8 @@ info:
     name: MIT
     identifier: MIT
   description: >
-    Contrato REST v1 de EventFlow para el flujo académico de reservas de eventos:
-    autenticación y perfil, organizaciones, catálogo y administración de eventos,
-    reservas/cancelaciones e idempotencia, y registro de asistencia.
+    Contrato REST v1 de EventFlow: autenticación, organizaciones y membresías,
+    eventos, reservas/lista de espera, QR de asistencia, notificaciones y auditoría.
     Los errores siguen RFC 9457 (`application/problem+json`).
 servers:
   - url: /api/v1
@@ -71,7 +70,7 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Autenticación exitosa
+          description: Autenticación exitosa; el refresh token se establece en cookie HttpOnly
           content:
             application/json:
               schema:
@@ -95,7 +94,7 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: Usuario registrado
+          description: Usuario registrado; el refresh token se establece en cookie HttpOnly
           content:
             application/json:
               schema:
@@ -110,15 +109,9 @@ paths:
       tags: [Auth]
       summary: Cerrar sesión y revocar token actual
       operationId: logout
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                refresh_token:
-                  type: string
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RefreshCookie'
       responses:
         '204':
           description: Sesión cerrada
@@ -128,18 +121,14 @@ paths:
   /auth/refresh:
     post:
       tags: [Auth]
-      summary: Renovar access token rotando el refresh token
+      summary: Renovar access token rotando la cookie refresh
       operationId: refresh
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
+      parameters:
+        - $ref: '#/components/parameters/RefreshCookie'
       responses:
         '200':
-          description: Par de tokens renovado
+          description: Access token nuevo; refresh token actualizado en cookie HttpOnly
           content:
             application/json:
               schema:
@@ -263,6 +252,60 @@ paths:
           $ref: '#/components/responses/ConflictProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+
+  /me/notifications:
+    get:
+      tags: [Auth]
+      summary: Listar notificaciones del usuario autenticado
+      operationId: listMyNotifications
+      responses:
+        '200':
+          description: Notificaciones paginadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, data, read_at, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        data: { type: object, additionalProperties: true }
+                        read_at: { type: [string, 'null'], format: date-time }
+                        created_at: { type: string, format: date-time }
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+  /me/notifications/read-all:
+    patch:
+      tags: [Auth]
+      summary: Marcar notificaciones como leídas
+      operationId: markAllNotificationsRead
+      responses:
+        '200':
+          description: Operación completada
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+  /me/notifications/{notification}/read:
+    patch:
+      tags: [Auth]
+      summary: Marcar una notificación como leída
+      operationId: markNotificationRead
+      parameters:
+        - name: notification
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Notificación actualizada
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
 
   /organizations/{organization}/summary:
     get:
@@ -470,6 +513,129 @@ paths:
           $ref: '#/components/responses/NotFoundProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+
+  /registrations/{registration}/qr:
+    post:
+      tags: [Registrations]
+      summary: Emitir o renovar QR de un solo uso de una reserva propia
+      operationId: issueRegistrationQr
+      parameters:
+        - $ref: '#/components/parameters/RegistrationIdParam'
+      responses:
+        '201':
+          description: Token de check-in; guardar solo su hash en el servidor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [token, expires_at]
+                    properties:
+                      token: { type: string }
+                      expires_at: { type: string, format: date-time }
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /organizations/{organization}/memberships:
+    get:
+      tags: [Organizations]
+      summary: Listar miembros de la organización
+      operationId: listOrganizationMembers
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+      responses:
+        '200': { description: Miembros paginados }
+        '403': { $ref: '#/components/responses/ForbiddenProblem' }
+    post:
+      tags: [Organizations]
+      summary: Añadir una cuenta registrada a la organización
+      operationId: addOrganizationMember
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [admin, operator] }
+      responses:
+        '201': { description: Miembro añadido }
+        '403': { $ref: '#/components/responses/ForbiddenProblem' }
+        '404': { $ref: '#/components/responses/NotFoundProblem' }
+
+  /organizations/{organization}/memberships/{membership}:
+    patch:
+      tags: [Organizations]
+      summary: Actualizar rol o estado de membresía
+      operationId: updateOrganizationMember
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - name: membership
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [admin, operator, participant] }
+                status: { type: string, enum: [active, suspended] }
+      responses:
+        '200': { description: Membresía actualizada }
+        '403': { $ref: '#/components/responses/ForbiddenProblem' }
+        '409': { $ref: '#/components/responses/ConflictProblem' }
+    delete:
+      tags: [Organizations]
+      summary: Suspender una membresía
+      operationId: suspendOrganizationMember
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - name: membership
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Membresía suspendida }
+        '409': { $ref: '#/components/responses/ConflictProblem' }
+
+  /organizations/{organization}/audit-logs:
+    get:
+      tags: [Organizations]
+      summary: Consultar auditoría de negocio de la organización
+      operationId: listOrganizationAuditLogs
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200': { description: Registros paginados de auditoría }
+        '403': { $ref: '#/components/responses/ForbiddenProblem' }
+
+  /organizations/{organization}/events/{event}/waitlist/{registration}/promote:
+    post:
+      tags: [Registrations]
+      summary: Promover manualmente a una persona de la lista de espera
+      operationId: promoteWaitlistedRegistration
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIdParam'
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/RegistrationIdParam'
+      responses:
+        '200': { description: Reserva promovida a confirmada }
+        '403': { $ref: '#/components/responses/ForbiddenProblem' }
+        '409': { $ref: '#/components/responses/ConflictProblem' }
 
   /organizations/{organization}/events/{event}:
     get:
@@ -724,6 +890,13 @@ components:
       bearerFormat: JWT
 
   parameters:
+    RefreshCookie:
+      name: eventflow_refresh
+      in: cookie
+      required: true
+      description: Cookie HttpOnly rotada por el servidor; el cliente no la lee.
+      schema:
+        type: string
     OrganizationIdParam:
       name: organization
       in: path
@@ -796,7 +969,7 @@ components:
 
     RegistrationStatus:
       type: string
-      enum: [confirmed, cancelled]
+      enum: [confirmed, waitlisted, cancelled]
 
     AttendanceStatus:
       type: string
@@ -852,8 +1025,6 @@ components:
               $ref: '#/components/schemas/User'
             token:
               type: string
-            refresh_token:
-              type: string
             memberships:
               type: array
               items:
@@ -885,12 +1056,6 @@ components:
           type: string
           format: password
 
-    RefreshRequest:
-      type: object
-      required: [refresh_token]
-      properties:
-        refresh_token:
-          type: string
 
     CreateOrganizationRequest:
       type: object
@@ -949,6 +1114,7 @@ components:
         - start_at
         - end_at
         - confirmed_count
+        - waitlist_enabled
       properties:
         id:
           type: string
@@ -989,6 +1155,8 @@ components:
         capacity:
           type: [integer, 'null']
           minimum: 1
+        waitlist_enabled:
+          type: boolean
         confirmed_count:
           type: integer
           minimum: 0
@@ -1039,6 +1207,8 @@ components:
         capacity:
           type: [integer, 'null']
           minimum: 1
+        waitlist_enabled:
+          type: boolean
 
     EventUpdatePayload:
       type: object
@@ -1072,7 +1242,7 @@ components:
 
     Registration:
       type: object
-      required: [id, event, participant, status, attendance, registered_at, cancelled_at]
+      required: [id, event, participant, status, waitlist_position, attendance, registered_at, cancelled_at]
       properties:
         id:
           type: string
@@ -1083,6 +1253,9 @@ components:
           $ref: '#/components/schemas/User'
         status:
           $ref: '#/components/schemas/RegistrationStatus'
+        waitlist_position:
+          type: [integer, 'null']
+          minimum: 1
         attendance:
           $ref: '#/components/schemas/AttendanceStatus'
         registered_at:
@@ -1103,11 +1276,15 @@ components:
 
     MarkAttendanceRequest:
       type: object
-      required: [registration_id]
       properties:
         registration_id:
           type: string
           format: uuid
+        qr_token:
+          type: string
+      oneOf:
+        - required: [registration_id]
+        - required: [qr_token]
 
     OrganizationSummary:
       type: object

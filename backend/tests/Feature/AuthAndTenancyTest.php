@@ -28,7 +28,8 @@ class AuthAndTenancyTest extends TestCase
         $this->postJson('/api/v1/auth/register', $payload)
             ->assertStatus(201)
             ->assertJsonPath('data.user.email', 'valeria@example.com')
-            ->assertJsonStructure(['data' => ['user' => ['id', 'first_name', 'last_name', 'email', 'name'], 'token', 'refresh_token', 'memberships', 'global_role']]);
+            ->assertJsonStructure(['data' => ['user' => ['id', 'first_name', 'last_name', 'email', 'name'], 'token', 'memberships', 'global_role']])
+            ->assertCookie('eventflow_refresh');
 
         $this->postJson('/api/v1/auth/register', $payload)
             ->assertStatus(409)
@@ -53,7 +54,8 @@ class AuthAndTenancyTest extends TestCase
         ])->assertOk();
 
         $token = $login->json('data.token');
-        $refreshToken = $login->json('data.refresh_token');
+        $refreshToken = $login->getCookie('eventflow_refresh', false)?->getValue();
+        $this->assertNotNull($refreshToken);
 
         // Refresh token cannot be used as bearer access token
         $this->withToken($refreshToken)->getJson('/api/v1/me')->assertStatus(401);
@@ -62,12 +64,13 @@ class AuthAndTenancyTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.user.id', $user->id);
 
-        $this->withToken($token)->postJson('/api/v1/auth/logout', [
-            'refresh_token' => $refreshToken,
-        ])->assertNoContent();
+        $this->withToken($token)->withCookie('eventflow_refresh', $refreshToken)
+            ->postJson('/api/v1/auth/logout')
+            ->assertNoContent()
+            ->assertCookieExpired('eventflow_refresh');
 
         $this->withToken($token)->getJson('/api/v1/me')->assertStatus(401);
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $refreshToken])->assertStatus(401);
+        $this->withCookie('eventflow_refresh', $refreshToken)->postJson('/api/v1/auth/refresh')->assertStatus(401);
     }
 
     public function test_refresh_rotates_refresh_token_and_detects_reuse(): void
@@ -76,15 +79,13 @@ class AuthAndTenancyTest extends TestCase
         $pair = app(JwtService::class)->issueTokenPair($user);
 
         // Access token cannot be used on /auth/refresh
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $pair['token']])
+        $this->withCookie('eventflow_refresh', $pair['token'])->postJson('/api/v1/auth/refresh')
             ->assertStatus(401);
 
-        $refresh = $this->postJson('/api/v1/auth/refresh', [
-            'refresh_token' => $pair['refresh_token'],
-        ])->assertOk();
+        $refresh = $this->withCookie('eventflow_refresh', $pair['refresh_token'])->postJson('/api/v1/auth/refresh')->assertOk();
 
         $newAccess = $refresh->json('data.token');
-        $newRefresh = $refresh->json('data.refresh_token');
+        $newRefresh = $refresh->getCookie('eventflow_refresh', false)?->getValue();
 
         $this->assertNotSame($pair['token'], $newAccess);
         $this->assertNotSame($pair['refresh_token'], $newRefresh);
@@ -93,9 +94,7 @@ class AuthAndTenancyTest extends TestCase
         $this->withToken($newAccess)->getJson('/api/v1/me')->assertOk();
 
         // Reusing already-rotated refresh token triggers reuse protection and revokes active tokens
-        $this->postJson('/api/v1/auth/refresh', [
-            'refresh_token' => $pair['refresh_token'],
-        ])->assertStatus(401);
+        $this->withCookie('eventflow_refresh', $pair['refresh_token'])->postJson('/api/v1/auth/refresh')->assertStatus(401);
 
         $this->withToken($newAccess)->getJson('/api/v1/me')->assertStatus(401);
     }

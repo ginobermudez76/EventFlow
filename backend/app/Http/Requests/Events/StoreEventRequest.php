@@ -35,6 +35,7 @@ class StoreEventRequest extends FormRequest
             'registration_opens_at' => ['nullable', 'date'],
             'registration_closes_at' => ['nullable', 'date', 'after_or_equal:registration_opens_at'],
             'capacity' => ['nullable', 'integer', 'min:1'],
+            'waitlist_enabled' => ['sometimes', 'boolean'],
         ];
     }
 }
