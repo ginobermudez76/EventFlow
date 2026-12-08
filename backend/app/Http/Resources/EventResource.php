@@ -33,6 +33,7 @@ class EventResource extends JsonResource
             'registration_opens_at' => $this->registration_opens_at?->toIso8601String(),
             'registration_closes_at' => $this->registration_closes_at?->toIso8601String(),
             'capacity' => $this->capacity,
+            'waitlist_enabled' => $this->waitlist_enabled,
             'confirmed_count' => $this->confirmed_count,
             'reservations_count' => $this->confirmed_count,
             'published_at' => $this->published_at?->toIso8601String(),

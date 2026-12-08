@@ -37,6 +37,7 @@ final class EventLifecycleService
             'registration_closes_at' => $data['registration_closes_at'] ?? null,
             'capacity' => $data['capacity'] ?? null,
             'confirmed_count' => 0,
+            'waitlist_enabled' => $data['waitlist_enabled'] ?? false,
         ]);
 
         return $event->load('organization');

@@ -2,14 +2,14 @@
 
 **Proyecto:** EventFlow  
 **Documento relacionado:** [ADR-006 — Modelo de datos y persistencia PostgreSQL](ADRs/ADR-006.md)
-**Estado:** Guía de delimitación para la entrega académica y la evolución del portafolio
+**Estado:** Alcance académico actualizado y aceptado
 **Fecha:** 7 de diciembre de 2026
 
 ## 1. Propósito
 
 ADR-006 documenta una visión amplia del modelo de datos al que EventFlow podría evolucionar. Esta aclaración conserva esa visión y ordena su aplicación en etapas para que la entrega académica pueda demostrar un flujo transaccional concreto sin exigir la implementación anticipada de todas las capacidades del producto.
 
-La actividad académica se abordará como un sistema de reservas para eventos. Su flujo principal consiste en publicar un evento, solicitar o cancelar una reserva, validar disponibilidad y registrar asistencia. La SPA ofrece la interfaz de demostración; las reglas, autorización, aislamiento e integridad se hacen cumplir en el backend y PostgreSQL.
+La actividad académica se aborda como un sistema de reservas para eventos. Además del flujo de publicación, reserva, cancelación, capacidad y asistencia, se amplió explícitamente el alcance para incluir lista de espera con promoción manual, QR de check-in y notificaciones asíncronas. La SPA ofrece la interfaz conectada; las reglas, autorización, aislamiento e integridad se hacen cumplir en el backend y PostgreSQL.
 
 Este documento es una guía de alcance, no sustituye ADR-006 ni aprueba automáticamente cada decisión contenida en él. Los ADR existentes se mantienen sin cambios.
 
@@ -39,15 +39,21 @@ El diseño y la implementación de la entrega deben priorizar únicamente las en
 - Control transaccional para que las reservas confirmadas no superen la capacidad.
 - Cancelación consistente que libere el cupo según las reglas del sistema.
 
-La lista de espera y su promoción manual solo se incluirán en la entrega si el tiempo y los requisitos explícitos de evaluación lo justifican. No son prerequisitos del flujo mínimo.
+La lista de espera forma parte de la entrega ampliada. Si el evento está lleno y la lista está habilitada, la solicitud queda en cola FIFO con posición visible. Una persona autorizada confirma manualmente la promoción cuando haya capacidad; el sistema actualiza capacidad, posición, auditoría y aviso de forma consistente.
 
 ### 2.4 Asistencia
 
 - Registro básico de asistencia vinculado a una reserva o participante y evento/sesión.
 - Prevención de registros duplicados cuando corresponda.
-- La captura mediante QR no es necesaria para demostrar el registro de asistencia.
+- El participante confirmado puede obtener un token QR de un solo uso; el API valida hash, evento, vencimiento, revocación y consumo antes de registrar asistencia.
 
-### 2.5 Integridad y persistencia
+### 2.5 Notificaciones asíncronas
+
+- Se despachan después de confirmar la transacción mediante Laravel Queue con driver PostgreSQL.
+- La entrega contempla avisos dentro de EventFlow y correo; el fallo del proveedor no revierte la reserva.
+- El worker y los reintentos acotados forman parte del entorno local. Outbox transaccional queda fuera de esta entrega.
+
+### 2.6 Integridad y persistencia
 
 - PostgreSQL como fuente de verdad.
 - Migraciones Laravel versionadas.
@@ -65,10 +71,10 @@ Las siguientes capacidades se conservan como dirección posible de producto y pu
 
 ### 3.1 Evolución funcional
 
-- Lista de espera, promoción manual o automatizada y reservas temporales de capacidad.
+- Promoción automática, reservas temporales de capacidad y selección competitiva.
 - Eventos presenciales, virtuales e híbridos con gestión completa de ubicaciones, accesos y capacidades por modalidad.
-- Sesiones de asistencia, QR seguros y validación avanzada.
-- Notificaciones multicanal y preferencias de comunicación.
+- Sesiones avanzadas de asistencia y validación QR de riesgo adaptativo.
+- Preferencias multicanal y proveedores externos productivos.
 - Pagos simulados o manuales, intentos de pago, conciliación, reembolsos e integración con proveedores, sujeto a decisiones posteriores.
 - Comprobantes, archivos y almacenamiento externo.
 - Configuración de tenants, métricas de uso y cuotas.
@@ -89,16 +95,16 @@ Estas decisiones requieren contexto de uso, infraestructura y requisitos reales 
 
 ## 4. Reglas de delimitación
 
-1. El alcance académico se determina por el flujo de reservas y por los requisitos explícitos de la actividad.
+1. El alcance académico se determina por el flujo de reservas y por la ampliación explícita de lista de espera, QR y notificaciones.
 2. Cada tabla, estado, índice o componente incluido en la entrega debe respaldar una regla de negocio, una consulta o un requisito demostrable.
 3. Las capacidades futuras no deben ser dependencias necesarias para ejecutar el MVP.
 4. Los elementos pospuestos permanecen como opciones de evolución; no se consideran descartados.
 5. Mencionar una tecnología o mecanismo en ADR-006 no significa que esté instalado, implementado, probado o aprobado para la entrega.
-6. Si una capacidad futura se incorpora al alcance académico, se debe justificar y ajustar el plan antes de ampliar el modelo.
+6. Las funciones fuera de este alcance requieren ADR y revisión antes de ampliar el modelo.
 7. La implementación debe evitar acoplar el núcleo de reservas a pagos, notificaciones o proveedores externos.
 
 ## 5. Relación con ADR-006 y estado
 
-ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico definido en este documento. Esta aclaración determina qué parte del diseño se implementará primero y mantiene el resto como evolución posible del portafolio.
+ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico actualizado en este documento. Esta aclaración incluye reservas/cancelaciones, capacidad, asistencia, lista de espera manual, QR de un solo uso y notificaciones asíncronas; pagos, RLS, superadministración y otras capacidades quedan como evolución.
 
-La aceptación no convierte las capacidades futuras en requisitos de la entrega ni declara que estén implementadas. Su diseño se revisará cuando exista una etapa concreta para incorporarlas.
+La aceptación delimita el trabajo aprobado; el estado de implementación se verifica en el código, migraciones y pruebas del repositorio.

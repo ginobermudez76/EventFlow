@@ -5,6 +5,7 @@ import type { Membership, Organization } from '../../shared/types'
 import { Logo } from './PublicLayout'
 import { Button } from '../../shared/components/ui/button'
 import { Icon } from '../../shared/components/ui/icon'
+import { apiData } from '../../shared/api/client'
 import { initials } from './PublicLayout'
 
 interface AdminOrg {
@@ -33,7 +34,7 @@ export function AdminLayout() {
   const [menu, setMenu] = useState(false)
 
   const staffMemberships = useMemo(
-    () => (session?.memberships ?? []).filter((m) => m.role === 'admin' || m.role === 'operator'),
+    () => (session?.memberships ?? []).filter((m) => ['owner', 'admin', 'operator'].includes(m.role)),
     [session],
   )
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null)
@@ -60,19 +61,13 @@ export function AdminLayout() {
 
   if (!active) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1>Acceso denegado</h1>
-        <p className="text-muted">Tu cuenta no tiene permisos de administración u operación en ninguna organización.</p>
-        <Button variant="secondary" onClick={() => navigate({ to: '/events' })}>
-          Volver a eventos
-        </Button>
-      </div>
+      <OrganizationSetup onDone={async () => { await navigate({ to: '/organization' }) }} />
     )
   }
 
   const isOperator = active.role === 'operator'
   const org = active.organization
-  const roleLabel = isOperator ? 'Operador' : 'Administrador'
+  const roleLabel = isOperator ? 'Operador' : active.role === 'owner' ? 'Propietario' : 'Administrador'
 
   const isActive = (to: string) => pathname === to || pathname.startsWith(`${to}/`)
 
@@ -88,7 +83,7 @@ export function AdminLayout() {
           >
             <Icon name="menu" />
           </button>
-          <strong>{isActive('/organization/events') || pathname.includes('/events') ? 'Eventos' : 'Resumen'}</strong>
+          <strong>{pathname.startsWith('/organization/members') ? 'Miembros' : isActive('/organization/events') || pathname.includes('/events') ? 'Eventos' : 'Resumen'}</strong>
           <span className="avatar">{initials(session.user.name)}</span>
         </header>
         {menu && <button className="scrim" aria-label="Cerrar menú" onClick={() => setMenu(false)} />}
@@ -127,6 +122,7 @@ export function AdminLayout() {
                 <AdminEventNavItem key={n.label} label={n.label} icon={n.icon} section={n.section} pathname={pathname} />
               ),
             )}
+            {(active.role === 'owner' || active.role === 'admin') && <Link to="/organization/members" className={isActive('/organization/members') ? 'active' : ''} aria-current={isActive('/organization/members') ? 'page' : undefined} onClick={() => setMenu(false)}><Icon name="users" />Miembros</Link>}
           </nav>
           <div className="mt-auto border-t border-line pt-4">
             <div className="flex items-center gap-3">
@@ -154,6 +150,19 @@ export function AdminLayout() {
       </div>
     </AdminOrgContext.Provider>
   )
+}
+
+function OrganizationSetup({ onDone }: { onDone: () => Promise<void> }) {
+  const { refreshSession, signOut } = useAuth()
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  return <div className="flex min-h-dvh items-center justify-center p-6"><form className="surface w-full max-w-lg space-y-4 p-7" onSubmit={async (event) => {
+    event.preventDefault(); setPending(true); setError('')
+    try { await apiData('/organizations', { method: 'POST', body: { name: name.trim() } }); await refreshSession(); await onDone() }
+    catch (e) { setError(e instanceof Error ? e.message : 'No pudimos crear la organización.') }
+    finally { setPending(false) }
+  }}><Logo /><h1 className="mt-5 text-2xl font-bold">Crea tu organización</h1><p className="text-muted">Todavía no tienes un espacio de organización. Créalo para empezar a administrar eventos.</p><label className="grid gap-2">Nombre de la organización<input required minLength={2} maxLength={150} value={name} onChange={(e) => setName(e.target.value)} /></label>{error && <p role="alert" className="text-red-700">{error}</p>}<div className="flex gap-2"><Button type="submit" disabled={pending || !name.trim()}>{pending ? 'Creando…' : 'Crear organización'}</Button><Button type="button" variant="secondary" onClick={() => signOut()} disabled={pending}>Cerrar sesión</Button></div></form></div>
 }
 
 function AdminEventNavItem({

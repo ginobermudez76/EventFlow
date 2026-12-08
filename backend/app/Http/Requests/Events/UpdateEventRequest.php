@@ -30,6 +30,7 @@ class UpdateEventRequest extends FormRequest
             'registration_opens_at' => ['sometimes', 'nullable', 'date'],
             'registration_closes_at' => ['sometimes', 'nullable', 'date'],
             'capacity' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'waitlist_enabled' => ['sometimes', 'boolean'],
         ];
     }
 }

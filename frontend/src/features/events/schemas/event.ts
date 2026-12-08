@@ -19,6 +19,7 @@ export const eventFormSchema = z
     registration_opens_at: z.string(),
     registration_closes_at: z.string(),
     capacity: z.string(),
+    waitlist_enabled: z.boolean(),
   })
   .superRefine((v, ctx) => {
     if (v.start_at && v.end_at && new Date(v.end_at) <= new Date(v.start_at)) {
@@ -54,6 +55,7 @@ export function eventToFormValues(e?: {
       registration_opens_at: '',
       registration_closes_at: '',
       capacity: '',
+      waitlist_enabled: false,
     }
   }
   return {
@@ -67,6 +69,7 @@ export function eventToFormValues(e?: {
     registration_opens_at: toLocalInput(e.registration_opens_at),
     registration_closes_at: toLocalInput(e.registration_closes_at),
     capacity: e.capacity != null ? String(e.capacity) : '',
+    waitlist_enabled: 'waitlist_enabled' in e ? Boolean(e.waitlist_enabled) : false,
   }
 }
 
@@ -82,5 +85,6 @@ export function formValuesToPayload(v: EventFormValues) {
     registration_opens_at: v.registration_opens_at ? new Date(v.registration_opens_at).toISOString() : null,
     registration_closes_at: v.registration_closes_at ? new Date(v.registration_closes_at).toISOString() : null,
     capacity: v.capacity ? Number(v.capacity) : null,
+    waitlist_enabled: v.waitlist_enabled,
   }
 }

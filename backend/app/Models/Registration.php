@@ -16,12 +16,16 @@ class Registration extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const STATUS_WAITLISTED = 'waitlisted';
+
     protected $fillable = [
         'event_id',
         'user_id',
         'status',
         'registered_at',
         'cancelled_at',
+        'waitlist_position',
+        'promoted_at',
     ];
 
     protected function casts(): array
@@ -29,6 +33,8 @@ class Registration extends Model
         return [
             'registered_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'waitlist_position' => 'integer',
+            'promoted_at' => 'datetime',
         ];
     }
 

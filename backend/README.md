@@ -92,9 +92,15 @@ php artisan test
 - **Biblioteca JWT**: `firebase/php-jwt` (`^7.2`), elegida por su compatibilidad directa con PHP 8.3–8.5 y Laravel 13 sin acoplarse al ciclo de versiones del framework.
 - **Emisión y validación**: `App\Services\Auth\JwtService` firma tokens HS256 con `iss`, `aud`, `sub`, `jti`, `type` (`access` | `refresh`), `iat` y `exp`, y registra cada `jti` en PostgreSQL (`jwt_tokens`) usando `JWT_TTL` para access tokens y `JWT_REFRESH_TTL` para refresh tokens.
 - **Renovación y revocación**:
-  - `POST /api/v1/auth/login` y `POST /api/v1/auth/register` emiten el par `token` (access) y `refresh_token` (refresh).
-  - `POST /api/v1/auth/refresh` valida y rota un `refresh_token` vigente (rechaza access tokens), revoca el `jti` anterior y emite un nuevo par. Si se detecta reutilización de un `refresh_token` ya revocado, se revocan todas las sesiones activas del usuario.
-  - `POST /api/v1/auth/logout` revoca el access token actual (y opcionalmente el `refresh_token` enviado en el body); cualquier uso posterior es rechazado con `401`.
+  - `POST /api/v1/auth/login` y `POST /api/v1/auth/register` entregan el access token en JSON y el refresh token solo en la cookie `HttpOnly` `eventflow_refresh`.
+  - `POST /api/v1/auth/refresh` lee y rota la cookie, y devuelve un access token nuevo. Si se detecta reutilización de una cookie revocada, se revocan las sesiones activas del usuario.
+  - `POST /api/v1/auth/logout` revoca ambos tokens y expira la cookie. La SPA no persiste tokens en `localStorage`.
 - **Onboarding de organizaciones**: `POST /api/v1/organizations` permite a cualquier usuario autenticado crear una organización inicial y recibir automáticamente membresía `owner`.
-- **Cliente SPA**: `frontend/src/app/providers/auth.tsx` limpia `localStorage` (`eventflow-auth`), el estado de sesión y la caché de React Query (`queryClient.clear()`) al cerrar sesión.
+- **Cliente SPA**: limpia el estado de sesión y la caché de React Query (`queryClient.clear()`) al cerrar sesión.
 - **Aislamiento multitenant**: `App\Http\Middleware\ResolveTenantMembership` resuelve la organización únicamente desde las membresías activas del usuario autenticado en PostgreSQL y valida el rol requerido en el backend.
+
+## Migraciones, datos de demostración y colas
+
+Las migraciones son reversibles con `php artisan migrate:rollback`. Para datos locales, ejecutar `php artisan db:seed`; `EventFlowDemoSeeder` crea cuentas y una organización/evento de muestra de forma idempotente. Cambia la contraseña demo con `EVENTFLOW_DEMO_PASSWORD`.
+
+Los avisos se despachan después del commit a la cola Laravel configurada por defecto en PostgreSQL (`QUEUE_CONNECTION=database`). En desarrollo debe estar activo `php artisan queue:work database --tries=3`; Docker Compose incorpora un servicio `queue` para ello. El correo usa `MAIL_MAILER=log` por defecto, así que puede inspeccionarse en el log local.

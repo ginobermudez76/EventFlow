@@ -1,9 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { apiData, apiRequest } from '../../shared/api/client'
+import { apiData, apiRequest, getApiAccessToken, refreshAccessToken, setApiAccessToken } from '../../shared/api/client'
 import type { Membership, User } from '../../shared/types'
-
-const STORAGE_KEY = 'eventflow-auth'
 
 export interface Session {
   user: User
@@ -22,43 +20,46 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function readStored(): Session | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as Session) : null
-  } catch {
-    return null
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    const stored = readStored()
-    if (!stored) {
-      setLoading(false)
-      return
+    let mounted = true
+    const restoreSession = async () => {
+      const token = await refreshAccessToken()
+      if (!token) return null
+      const me = await apiData<{ user: User; memberships: Membership[]; global_role: string | null }>('/me', { token })
+      return { ...me, token }
     }
-    apiData<{ user: User; memberships: Membership[]; global_role: string | null }>('/me', {
-      token: stored.token,
-    })
-      .then((me) => {
-        setSession({ user: me.user, token: stored.token, memberships: me.memberships, global_role: me.global_role })
+
+    restoreSession()
+      .then((restored) => {
+        if (mounted && restored) setSession(restored)
       })
       .catch(() => {
-        localStorage.removeItem(STORAGE_KEY)
-        setSession(null)
+        setApiAccessToken(null)
+        if (mounted) setSession(null)
       })
       .finally(() => setLoading(false))
+
+    const onUnauthenticated = () => {
+      setApiAccessToken(null)
+      setSession(null)
+    }
+    window.addEventListener('eventflow:unauthenticated', onUnauthenticated)
+
+    return () => {
+      mounted = false
+      window.removeEventListener('eventflow:unauthenticated', onUnauthenticated)
+    }
   }, [])
 
   const signIn = useCallback(
     (next: Session) => {
       queryClient.clear()
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      setApiAccessToken(next.token)
       setSession(next)
     },
     [queryClient],
@@ -70,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // La sesión local se limpia aunque el backend falle.
     }
-    localStorage.removeItem(STORAGE_KEY)
+    setApiAccessToken(null)
     setSession(null)
     queryClient.clear()
   }, [session?.token, queryClient])
@@ -80,9 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const me = await apiData<{ user: User; memberships: Membership[]; global_role: string | null }>('/me', {
       token: session.token,
     })
-    const updated = { ...session, user: me.user, memberships: me.memberships, global_role: me.global_role }
+    const updated = { ...session, ...me, token: getApiAccessToken() ?? session.token }
     setSession(updated)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
   }, [session])
 
   const value = useMemo(

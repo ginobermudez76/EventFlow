@@ -17,7 +17,8 @@ class MarkAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'registration_id' => ['required', 'uuid'],
+            'registration_id' => ['required_without:qr_token', 'nullable', 'uuid'],
+            'qr_token' => ['required_without:registration_id', 'nullable', 'string', 'min:40', 'max:128'],
         ];
     }
 }

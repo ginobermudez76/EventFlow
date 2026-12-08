@@ -18,6 +18,7 @@ export interface EventFormPayload {
   registration_opens_at: string | null
   registration_closes_at: string | null
   capacity: number | null
+  waitlist_enabled: boolean
 }
 
 export function listPublishedEvents(params: EventCatalogParams): Promise<Paginated<EventListItem>> {

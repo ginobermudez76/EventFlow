@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listMyRegistrations, cancelRegistration } from '../../../features/registrations/services/registrations'
@@ -13,14 +13,18 @@ import { RegistrationStatusBadge, ModalityLabel } from '../../../shared/componen
 import { EmptyState, ErrorState, LoadingRows, Meta } from '../../../shared/components/ui/states'
 import { useToast } from '../../../shared/components/ui/toast'
 import { formatEventDate } from '../../../shared/utils/format'
+import { issueRegistrationQr } from '../../../features/registrations/services/registrations'
 import type { Registration, RegistrationStatus } from '../../../shared/types'
 
 export const Route = createFileRoute('/_public/my/reservations')({
   component: MyReservationsPage,
 })
 
+const QRCodeSVG = lazy(() => import('qrcode.react').then(({ QRCodeSVG: Component }) => ({ default: Component })))
+
 const TABS: { label: string; value: RegistrationStatus | 'all' }[] = [
   { label: 'Próximas', value: 'confirmed' },
+  { label: 'Lista de espera', value: 'waitlisted' },
   { label: 'Canceladas', value: 'cancelled' },
   { label: 'Todas', value: 'all' },
 ]
@@ -115,6 +119,10 @@ function MyReservationsPage() {
 
 function ReservationCard({ registration: r, onCancel }: { registration: Registration; onCancel: () => void }) {
   const canceled = r.status === 'cancelled'
+  const { session } = useAuth()
+  const [qrToken, setQrToken] = useState<{ token: string; expires_at: string } | null>(null)
+  const [qrError, setQrError] = useState('')
+  const qr = useMutation({ mutationFn: () => issueRegistrationQr(r.id, session!.token), onSuccess: setQrToken, onError: (error) => setQrError(error instanceof Error ? error.message : 'No pudimos generar el código.') })
   return (
     <div className={`surface flex flex-wrap items-center gap-5 p-5 ${canceled ? 'opacity-70' : ''}`}>
       <DateBlock iso={r.event.start_at} />
@@ -137,7 +145,11 @@ function ReservationCard({ registration: r, onCancel }: { registration: Registra
             Cancelar reserva
           </Button>
         )}
+        {r.status === 'confirmed' && <Button variant="secondary" onClick={() => { setQrError(''); qr.mutate() }} disabled={qr.isPending}>{qr.isPending ? 'Generando QR…' : qrToken ? 'Renovar QR' : 'Mostrar QR'}</Button>}
       </div>
+      {r.status === 'waitlisted' && <p className="w-full text-sm text-muted">Posición en la lista: {r.waitlist_position ?? 'pendiente'}. Te avisaremos si te promueven.</p>}
+      {qrError && <p role="alert" className="w-full text-sm text-red-700">{qrError}</p>}
+      {qrToken && <div className="w-full border-t border-line pt-4"><div className="flex flex-wrap items-center gap-4"><Suspense fallback={<div className="skeleton h-[152px] w-[152px]" />}><QRCodeSVG value={qrToken.token} size={152} level="M" aria-label="Código QR de acceso al evento" /></Suspense><div><strong>Tu código de asistencia</strong><p className="mt-1 text-sm text-muted">Válido hasta {new Date(qrToken.expires_at).toLocaleString('es-EC')}</p><p className="mt-2 max-w-xl break-all font-mono text-xs text-muted">El código es de un solo uso. Preséntalo al equipo del evento.</p></div></div></div>}
     </div>
   )
 }

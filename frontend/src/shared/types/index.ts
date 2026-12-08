@@ -40,12 +40,13 @@ export interface Event {
   registration_opens_at: string | null
   registration_closes_at: string | null
   capacity: number | null
+  waitlist_enabled: boolean
   confirmed_count: number
   published_at: string | null
   cancelled_at: string | null
 }
 
-export type RegistrationStatus = 'confirmed' | 'cancelled'
+export type RegistrationStatus = 'confirmed' | 'waitlisted' | 'cancelled'
 export type AttendanceStatus = 'pending' | 'present'
 
 export interface Registration {
@@ -56,6 +57,15 @@ export interface Registration {
   attendance: AttendanceStatus
   registered_at: string
   cancelled_at: string | null
+  waitlist_position: number | null
+}
+
+export interface RegistrationQr { token: string; expires_at: string }
+export interface EventNotification {
+  id: string
+  data: { kind: string; title: string; message: string; url: string; event_id?: string; registration_id?: string }
+  read_at: string | null
+  created_at: string
 }
 
 export interface OrganizationSummary {

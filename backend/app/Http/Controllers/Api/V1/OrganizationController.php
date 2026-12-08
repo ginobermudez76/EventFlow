@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Auditing\AuditLogger;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,8 @@ use Illuminate\Support\Str;
 
 class OrganizationController extends Controller
 {
+    public function __construct(private readonly AuditLogger $auditLogger) {}
+
     public function index(Request $request): JsonResponse
     {
         /** @var User $user */
@@ -63,12 +66,15 @@ class OrganizationController extends Controller
                 'status' => 'active',
             ]);
 
-            Membership::create([
+            $membership = Membership::create([
                 'user_id' => $user->id,
                 'organization_id' => $org->id,
                 'role' => Membership::ROLE_OWNER,
                 'status' => 'active',
             ]);
+
+            $this->auditLogger->record($user, $org, 'organization.created', $org, after: ['name' => $org->name, 'slug' => $org->slug]);
+            $this->auditLogger->record($user, $org, 'membership.created', $membership, after: ['role' => Membership::ROLE_OWNER, 'status' => 'active']);
 
             return $org;
         });

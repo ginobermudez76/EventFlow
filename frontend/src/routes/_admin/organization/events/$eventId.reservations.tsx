@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { createFileRoute, Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getOrganizationEvent } from '../../../../features/events/services/events'
 import { listEventReservations } from '../../../../features/attendance/services/attendance'
 import { queryKeys } from '../../../../shared/constants/queryKeys'
 import { useAdminOrg } from '../../../../app/layouts/AdminLayout'
+import { useAuth } from '../../../../app/providers/auth'
+import { apiData } from '../../../../shared/api/client'
 import { PageHeading } from '../../../../shared/components/ui/heading'
 import { Button, ButtonLink } from '../../../../shared/components/ui/button'
 import { Icon } from '../../../../shared/components/ui/icon'
 import { EventStatusBadge, RegistrationStatusBadge, AttendanceBadge } from '../../../../shared/components/ui/status-badge'
 import { EmptyState, ErrorState, LoadingRows } from '../../../../shared/components/ui/states'
 import { formatEventDate } from '../../../../shared/utils/format'
+import { useToast } from '../../../../shared/components/ui/toast'
 import type { Registration } from '../../../../shared/types'
 
 export const Route = createFileRoute('/_admin/organization/events/$eventId/reservations')({
@@ -23,16 +26,19 @@ interface ReservationsSearch {
   sort?: string
 }
 
-const STATUS_TABS = ['Todas', 'Confirmadas', 'Canceladas'] as const
+const STATUS_TABS = ['Todas', 'Confirmadas', 'Lista de espera', 'Canceladas'] as const
 
 const statusToApiLabel = (label: string) =>
-  label === 'Confirmadas' ? 'confirmed' : label === 'Canceladas' ? 'cancelled' : 'all'
+  label === 'Confirmadas' ? 'confirmed' : label === 'Lista de espera' ? 'waitlisted' : label === 'Canceladas' ? 'cancelled' : 'all'
 
 function EventReservationsPage() {
   const { eventId } = Route.useParams()
   const search = useSearch({ strict: false }) as ReservationsSearch
   const navigate = useNavigate({ from: Route.fullPath })
   const { membership } = useAdminOrg()
+  const { session } = useAuth()
+  const queryClient = useQueryClient()
+  const { notify } = useToast()
   const orgId = membership.organization.id
   const isOperator = membership.role === 'operator'
 
@@ -55,9 +61,15 @@ function EventReservationsPage() {
     queryKey: queryKeys.organizations.reservations(orgId, eventId, { status: statusParam, q: qParam, sort: sortParam }),
     queryFn: () => listEventReservations(orgId, eventId, { status: statusParam, q: qParam, sort: sortParam }),
   })
+  const promote = useMutation({
+    mutationFn: (registrationId: string) => apiData(`/organizations/${orgId}/events/${eventId}/waitlist/${registrationId}/promote`, { method: 'POST', token: session!.token }),
+    onSuccess: () => { notify('Participante promovido a reserva confirmada'); queryClient.invalidateQueries({ queryKey: ['organizations', orgId] }) },
+    onError: (error) => notify(error instanceof Error ? error.message : 'No se pudo promover a la persona.'),
+  })
 
   const registrations = data?.data ?? []
   const confirmed = registrations.filter((r) => r.status === 'confirmed').length
+  const waitlisted = registrations.filter((r) => r.status === 'waitlisted').length
   const cancelled = registrations.filter((r) => r.status === 'cancelled').length
 
   return (
@@ -90,10 +102,14 @@ function EventReservationsPage() {
       </div>
 
       <div className="mb-6">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-4">
           <div className="surface p-5">
             <p className="font-medium text-muted">Confirmadas</p>
             <p className="mt-1 text-3xl font-bold">{confirmed}</p>
+          </div>
+          <div className="surface p-5">
+            <p className="font-medium text-muted">Lista de espera</p>
+            <p className="mt-1 text-3xl font-bold">{waitlisted}</p>
           </div>
           <div className="surface p-5">
             <p className="font-medium text-muted">Canceladas</p>
@@ -174,12 +190,12 @@ function EventReservationsPage() {
         {!isLoading && !isError && registrations.length > 0 && (
           <div className="people">
             <div className="table-head">
-              {['Participante', 'Correo', 'Fecha de reserva', 'Estado', 'Asistencia'].map((l) => (
+              {['Participante', 'Correo', 'Fecha de reserva', 'Estado', 'Asistencia / acción'].map((l) => (
                 <span key={l}>{l}</span>
               ))}
             </div>
             {registrations.map((r) => (
-              <ReservationRow key={r.id} registration={r} isOperator={isOperator} eventId={eventId} />
+              <ReservationRow key={r.id} registration={r} isOperator={isOperator} eventId={eventId} promoting={promote.isPending} onPromote={() => promote.mutate(r.id)} />
             ))}
           </div>
         )}
@@ -192,10 +208,14 @@ function ReservationRow({
   registration: r,
   isOperator,
   eventId,
+  onPromote,
+  promoting,
 }: {
   registration: Registration
   isOperator: boolean
   eventId: string
+  onPromote: () => void
+  promoting: boolean
 }) {
   return (
     <div className="table-row">
@@ -208,6 +228,7 @@ function ReservationRow({
       <RegistrationStatusBadge status={r.status} />
       <div className="flex items-center gap-2">
         <AttendanceBadge status={r.attendance} />
+        {r.status === 'waitlisted' && <Button variant="secondary" onClick={onPromote} disabled={promoting || r.waitlist_position !== 1}>{r.waitlist_position === 1 ? 'Promover' : `Posición ${r.waitlist_position ?? '—'}`}</Button>}
         {isOperator && r.status === 'confirmed' && r.attendance !== 'present' && (
           <ButtonLink
             to="/organization/events/$eventId/attendance"

@@ -7,6 +7,7 @@ use App\Models\User;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -151,15 +152,34 @@ final class JwtService
     public function rotateRefreshToken(string $refreshToken): array
     {
         $result = $this->authenticate($refreshToken, self::TYPE_REFRESH);
-        $this->revoke($result['jti']);
 
-        $pair = $this->issueTokenPair($result['user']);
+        $rotation = DB::transaction(function () use ($result): array {
+            $revoked = JwtToken::query()
+                ->where('jti', $result['jti'])
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
 
-        return [
-            'user' => $result['user'],
-            'token' => $pair['token'],
-            'refresh_token' => $pair['refresh_token'],
-        ];
+            if ($revoked !== 1) {
+                return ['reused' => true];
+            }
+
+            $pair = $this->issueTokenPair($result['user']);
+
+            return [
+                'reused' => false,
+                'user' => $result['user'],
+                'token' => $pair['token'],
+                'refresh_token' => $pair['refresh_token'],
+            ];
+        });
+
+        if ($rotation['reused']) {
+            $this->revokeAllForUser($result['user']->id);
+
+            throw new AuthenticationException('La sesión fue revocada.');
+        }
+
+        return $rotation;
     }
 
     private function issueToken(User $user, string $type, int $ttlMinutes): string
