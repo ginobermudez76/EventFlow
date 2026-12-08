@@ -110,11 +110,44 @@ paths:
       tags: [Auth]
       summary: Cerrar sesión y revocar token actual
       operationId: logout
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token:
+                  type: string
       responses:
         '204':
           description: Sesión cerrada
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Renovar access token rotando el refresh token
+      operationId: refresh
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Par de tokens renovado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
 
   /me:
     get:
@@ -203,6 +236,33 @@ paths:
                       $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Organizations]
+      summary: Crear una organización inicial y asignar membresía owner
+      operationId: createOrganization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
+      responses:
+        '201':
+          description: Organización creada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
 
   /organizations/{organization}/summary:
     get:
@@ -792,6 +852,8 @@ components:
               $ref: '#/components/schemas/User'
             token:
               type: string
+            refresh_token:
+              type: string
             memberships:
               type: array
               items:
@@ -822,6 +884,24 @@ components:
         password:
           type: string
           format: password
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    CreateOrganizationRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 150
+        slug:
+          type: string
+          maxLength: 160
 
     RegisterRequest:
       type: object
