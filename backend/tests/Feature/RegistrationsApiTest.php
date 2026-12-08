@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Event;
+use App\Models\IdempotencyKey;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
@@ -179,5 +180,33 @@ class RegistrationsApiTest extends TestCase
         $this->withToken($opToken)
             ->getJson("/api/v1/organizations/{$orgA->id}/events/{$eventB->id}/reservations")
             ->assertStatus(404);
+    }
+
+    public function test_expired_idempotency_key_can_be_reused(): void
+    {
+        $org = Organization::create(['name' => 'Org Exp', 'slug' => 'org-exp', 'status' => 'active']);
+        $event = $this->createPublishedEvent($org, capacity: 5);
+
+        $user = User::factory()->create();
+        $token = app(JwtService::class)->issueAccessToken($user);
+        $idemKey = (string) Str::uuid();
+
+        IdempotencyKey::create([
+            'user_id' => $user->id,
+            'key' => $idemKey,
+            'method' => 'POST',
+            'path' => "api/v1/events/{$event->id}/registrations",
+            'request_hash' => hash('sha256', '[]'),
+            'response_status' => 201,
+            'response_body' => ['data' => ['id' => (string) Str::uuid()]],
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->withToken($token)
+            ->withHeaders(['Idempotency-Key' => $idemKey])
+            ->postJson("/api/v1/events/{$event->id}/registrations")
+            ->assertStatus(201);
+
+        $this->assertSame(1, $event->fresh()->confirmed_count);
     }
 }

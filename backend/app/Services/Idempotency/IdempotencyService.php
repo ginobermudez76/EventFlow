@@ -55,15 +55,19 @@ final class IdempotencyService
             ->first();
 
         if ($existing) {
-            if ($existing->request_hash !== $requestHash) {
-                throw new ConflictException(
-                    message: 'La clave de idempotencia ya fue utilizada con un contenido distinto.',
-                    slug: 'idempotency-key-conflict',
-                    title: 'Idempotency key conflict',
-                );
-            }
+            if ($existing->expires_at->isPast()) {
+                $existing->delete();
+            } else {
+                if ($existing->request_hash !== $requestHash) {
+                    throw new ConflictException(
+                        message: 'La clave de idempotencia ya fue utilizada con un contenido distinto.',
+                        slug: 'idempotency-key-conflict',
+                        title: 'Idempotency key conflict',
+                    );
+                }
 
-            return response()->json($existing->response_body, $existing->response_status);
+                return response()->json($existing->response_body, $existing->response_status);
+            }
         }
 
         try {
@@ -93,10 +97,10 @@ final class IdempotencyService
                     ->where('path', $path)
                     ->first();
 
-                if ($concurrent) {
+                if ($concurrent && $concurrent->expires_at->isFuture()) {
                     if ($concurrent->request_hash !== $requestHash) {
                         throw new ConflictException(
-                            message: 'La clave de idempotencia ya fue utilizada con un contenido distinto.',
+                            message: 'La clave de idempotency ya fue utilizada con un contenido distinto.',
                             slug: 'idempotency-key-conflict',
                             title: 'Idempotency key conflict',
                         );
