@@ -6,7 +6,6 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
-use Illuminate\Support\Str;
 
 class EventFlowNotification extends Notification implements ShouldQueue
 {
@@ -16,8 +15,6 @@ class EventFlowNotification extends Notification implements ShouldQueue
 
     public array $backoff = [30, 120, 300];
 
-    public string $id;
-
     public function __construct(
         public string $kind,
         public string $title,
@@ -25,9 +22,7 @@ class EventFlowNotification extends Notification implements ShouldQueue
         public string $url,
         public ?string $eventId = null,
         public ?string $registrationId = null,
-    ) {
-        $this->id = (string) Str::uuid();
-    }
+    ) {}
 
     /** @return array<int, string> */
     public function via(object $notifiable): array

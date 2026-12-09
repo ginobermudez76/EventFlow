@@ -105,7 +105,7 @@ class AuthController extends Controller
             $this->jwtService->revokeTokenString($refreshToken);
         }
 
-        return $this->withRefreshCookie(response()->noContent(), '', 0);
+        return $this->withRefreshCookie(response()->noContent(), '', -1);
     }
 
     /**
