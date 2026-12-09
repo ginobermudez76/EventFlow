@@ -7,38 +7,48 @@ use App\Models\Event;
 use App\Models\Registration;
 use App\Models\RegistrationQrToken;
 use App\Models\User;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
+use App\Services\Tenancy\PostgresRlsContext;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class RegistrationQrCodeService
 {
+    public function __construct(private readonly PostgresRlsContext $rlsContext) {}
+
     /** @return array{token: string, expires_at: string} */
     public function issue(User $participant, string $registrationId): array
     {
-        return DB::transaction(function () use ($participant, $registrationId): array {
-            $eventId = Registration::query()->whereKey($registrationId)->value('event_id');
-            if (! is_string($eventId)) {
+        if (! Str::isUuid($registrationId)) {
+            throw new NotFoundHttpException('La reserva no existe.');
+        }
+
+        return $this->rlsContext->run($participant->id, null, function () use ($participant, $registrationId): array {
+            $ownRecord = Registration::query()
+                ->whereKey($registrationId)
+                ->where('user_id', $participant->id)
+                ->first(['id', 'event_id', 'organization_id']);
+
+            if (! $ownRecord) {
                 throw new NotFoundHttpException('La reserva no existe.');
             }
 
+            $this->rlsContext->applyLocal($participant->id, $ownRecord->organization_id);
+
             // Match check-in and cancellation lock order: event first, then reservation.
-            $event = Event::query()->whereKey($eventId)->lockForUpdate()->first();
+            $event = Event::query()->whereKey($ownRecord->event_id)->lockForUpdate()->first();
             if (! $event) {
                 throw new NotFoundHttpException('El evento asociado no existe.');
             }
+
             $registration = Registration::query()
                 ->whereKey($registrationId)
-                ->where('event_id', $eventId)
+                ->where('event_id', $event->id)
+                ->where('user_id', $participant->id)
                 ->lockForUpdate()
                 ->first();
 
             if (! $registration) {
                 throw new NotFoundHttpException('La reserva no existe.');
-            }
-
-            if ($registration->user_id !== $participant->id) {
-                throw new AuthorizationException('Solo puedes generar el código QR de tu propia reserva.');
             }
 
             if ($registration->status !== Registration::STATUS_CONFIRMED || $event->status !== Event::STATUS_PUBLISHED) {
@@ -67,6 +77,7 @@ final class RegistrationQrCodeService
             $expiresAt = $event->end_at->copy()->addHours(12);
 
             RegistrationQrToken::create([
+                'organization_id' => $event->organization_id,
                 'registration_id' => $registration->id,
                 'event_id' => $registration->event_id,
                 'issued_to' => $participant->id,

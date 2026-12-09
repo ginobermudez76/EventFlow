@@ -10,6 +10,7 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Notifications\EventFlowNotification;
 use App\Services\Auditing\AuditLogger;
+use App\Services\Cache\EventFlowCache;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class OrganizationMembershipController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
+        private readonly EventFlowCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -98,11 +100,13 @@ class OrganizationMembershipController extends Controller
             );
 
             DB::afterCommit(function () use ($user, $organization): void {
+                $this->cache->invalidateOrganizationSummary($organization->id);
                 $user->notify(new EventFlowNotification(
                     kind: 'membership.activated',
                     title: 'Te añadieron a una organización',
                     message: "Ahora formas parte de {$organization->name} en EventFlow.",
                     url: rtrim((string) config('eventflow.frontend_url'), '/').'/organization',
+                    organizationId: $organization->id,
                 ));
             });
 
@@ -169,6 +173,10 @@ class OrganizationMembershipController extends Controller
                 after: ['role' => $record->role, 'status' => $record->status],
             );
 
+            DB::afterCommit(function () use ($org): void {
+                $this->cache->invalidateOrganizationSummary($org->id);
+            });
+
             return $record->load('user');
         });
 
@@ -211,6 +219,10 @@ class OrganizationMembershipController extends Controller
                 before: $before,
                 after: ['role' => $record->role, 'status' => $record->status],
             );
+
+            DB::afterCommit(function () use ($org): void {
+                $this->cache->invalidateOrganizationSummary($org->id);
+            });
 
             return $record->load('user');
         });

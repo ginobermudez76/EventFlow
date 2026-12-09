@@ -23,6 +23,15 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -33,26 +42,42 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: pdo_pgsql, pgsql, mbstring, xml, ctype, json, zip
+          extensions: pdo_pgsql, pgsql, redis, mbstring, xml, ctype, json, zip
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist
+
+      - name: Provision PostgreSQL migrator and runtime RLS roles
+        working-directory: .
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGPASSWORD: eventflow
+          POSTGRES_DB: eventflow
+          POSTGRES_USER: eventflow
+          DB_MIGRATOR_USERNAME: eventflow_migrator
+          DB_MIGRATOR_PASSWORD: eventflow_migrator
+          DB_USERNAME: eventflow_app
+          DB_PASSWORD: eventflow_app
+        run: sh infrastructure/postgres/init-roles.sh
 
       - name: Prepare environment
         run: |
           cp .env.example .env
           # GitHub-hosted jobs run on the runner, so service containers are reached via localhost.
           sed -i 's/^DB_HOST=.*/DB_HOST=127.0.0.1/' .env
-          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=eventflow/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=eventflow_app/' .env
+          sed -i 's/^DB_MIGRATOR_PASSWORD=.*/DB_MIGRATOR_PASSWORD=eventflow_migrator/' .env
+          sed -i 's/^REDIS_HOST=.*/REDIS_HOST=127.0.0.1/' .env
           php artisan key:generate
 
-      - name: Run migrations
-        run: php artisan migrate --force
+      - name: Run migrations with migrator role
+        run: php artisan migrate --database=pgsql_migrations --force
 
       - name: Check formatting (Laravel Pint)
         run: php vendor/bin/pint --test
 
-      - name: Run test suite against PostgreSQL
+      - name: Run test suite against PostgreSQL RLS runtime role and Redis
         run: php artisan test
 
   frontend:

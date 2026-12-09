@@ -84,6 +84,13 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
+        'redis_rate_limit' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_RATE_LIMIT_CONNECTION', 'rate_limit'),
+            'lock_connection' => env('REDIS_RATE_LIMIT_LOCK_CONNECTION', 'rate_limit'),
+            'prefix' => env('RATE_LIMIT_PREFIX', Str::slug((string) env('APP_NAME', 'eventflow')).'-'.Str::slug((string) env('APP_ENV', 'local')).'-rl-'),
+        ],
+
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -118,7 +125,7 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'eventflow')).'-'.Str::slug((string) env('APP_ENV', 'local')).'-cache-'),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\DomainException;
+use App\Http\Middleware\ApiRateLimit;
 use App\Http\Middleware\CorrelationIdMiddleware;
 use App\Http\Middleware\JwtAuthenticate;
 use App\Http\Middleware\ResolveTenantMembership;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -32,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'jwt.auth' => JwtAuthenticate::class,
             'tenant' => ResolveTenantMembership::class,
+            'api.limit' => ApiRateLimit::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -93,6 +96,20 @@ return Application::configure(basePath: dirname(__DIR__))
                     title: $e->title(),
                     detail: $e->getMessage(),
                     errors: $e->errors() !== [] ? $e->errors() : null,
+                );
+            }
+
+            if ($e instanceof TooManyRequestsHttpException) {
+                $retryAfter = $e->getHeaders()['Retry-After'] ?? null;
+                $headers = is_scalar($retryAfter) ? ['Retry-After' => (string) $retryAfter] : [];
+
+                return ProblemDetailsResponse::make(
+                    request: $request,
+                    status: 429,
+                    type: 'https://api.eventflow.example/problems/rate-limit-exceeded',
+                    title: 'Too Many Requests',
+                    detail: 'Has excedido el límite temporal de solicitudes. Intenta nuevamente más tarde.',
+                    headers: $headers,
                 );
             }
 

@@ -9,6 +9,7 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\Auditing\AuditLogger;
+use App\Services\Cache\EventFlowCache;
 use App\Services\Events\EventLifecycleService;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ class OrganizationEventController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly EventLifecycleService $lifecycleService,
         private readonly AuditLogger $auditLogger,
+        private readonly EventFlowCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -69,6 +71,10 @@ class OrganizationEventController extends Controller
             $created = $this->lifecycleService->create($organization, $request->validated());
             $this->auditLogger->record($actor, $organization, 'event.created', $created, after: $created->only(['title', 'status', 'modality', 'visibility', 'capacity']));
 
+            DB::afterCommit(function () use ($organization): void {
+                $this->cache->invalidateOrganizationSummary($organization->id);
+            });
+
             return $created;
         });
 
@@ -96,6 +102,11 @@ class OrganizationEventController extends Controller
             $updated = $this->lifecycleService->update($record, $request->validated());
             $this->auditLogger->record($actor, $updated->organization, 'event.updated', $updated, before: $before, after: $updated->only(array_keys($before)));
 
+            DB::afterCommit(function () use ($updated): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($updated->organization_id);
+            });
+
             return $updated;
         });
 
@@ -110,6 +121,11 @@ class OrganizationEventController extends Controller
         $updated = DB::transaction(function () use ($record, $request): Event {
             $updated = $this->lifecycleService->publish($record);
             $this->auditLogger->record($request->user(), $updated->organization, 'event.published', $updated, before: ['status' => 'draft'], after: ['status' => $updated->status]);
+
+            DB::afterCommit(function () use ($updated): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($updated->organization_id);
+            });
 
             return $updated;
         });
@@ -126,6 +142,11 @@ class OrganizationEventController extends Controller
             $updated = $this->lifecycleService->close($record);
             $this->auditLogger->record($request->user(), $updated->organization, 'event.closed', $updated, before: ['status' => 'published'], after: ['status' => $updated->status]);
 
+            DB::afterCommit(function () use ($updated): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($updated->organization_id);
+            });
+
             return $updated;
         });
 
@@ -141,6 +162,11 @@ class OrganizationEventController extends Controller
         $updated = DB::transaction(function () use ($record, $request, $before): Event {
             $updated = $this->lifecycleService->cancel($record);
             $this->auditLogger->record($request->user(), $updated->organization, 'event.cancelled', $updated, before: $before, after: ['status' => $updated->status]);
+
+            DB::afterCommit(function () use ($updated): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($updated->organization_id);
+            });
 
             return $updated;
         });

@@ -18,7 +18,9 @@ class EventsApiTest extends TestCase
     {
         $org = Organization::create(['name' => 'Tech Org', 'slug' => 'tech-org', 'status' => 'active']);
         $admin = User::factory()->create();
-        Membership::create(['user_id' => $admin->id, 'organization_id' => $org->id, 'role' => 'admin', 'status' => 'active']);
+        $this->inTenantContext($org->id, function () use ($admin, $org): void {
+            Membership::create(['user_id' => $admin->id, 'organization_id' => $org->id, 'role' => 'admin', 'status' => 'active']);
+        });
         $token = app(JwtService::class)->issueAccessToken($admin);
 
         return [$org, $admin, $token];
@@ -138,11 +140,11 @@ class EventsApiTest extends TestCase
         [$orgA, , $adminAToken] = $this->createOrgWithAdmin();
         $orgB = Organization::create(['name' => 'Other Org', 'slug' => 'other-org', 'status' => 'active']);
 
-        $eventB = Event::create(array_merge($this->validPayload(), [
+        $eventB = $this->inTenantContext($orgB->id, fn (): Event => Event::create(array_merge($this->validPayload(), [
             'organization_id' => $orgB->id,
             'slug' => 'evento-org-b',
             'status' => 'draft',
-        ]));
+        ])));
 
         // Admin A cannot view or modify Org B event
         $this->withToken($adminAToken)
@@ -156,7 +158,9 @@ class EventsApiTest extends TestCase
 
         // Operator cannot create events
         $operator = User::factory()->create();
-        Membership::create(['user_id' => $operator->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
+        $this->inTenantContext($orgA->id, function () use ($operator, $orgA): void {
+            Membership::create(['user_id' => $operator->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
+        });
         $operatorToken = app(JwtService::class)->issueAccessToken($operator);
 
         $this->withToken($operatorToken)

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Idempotency\IdempotencyService;
 use App\Services\QrCodes\RegistrationQrCodeService;
 use App\Services\Registrations\RegistrationService;
+use App\Services\Tenancy\PostgresRlsContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,6 +19,7 @@ class RegistrationController extends Controller
         private readonly RegistrationService $registrationService,
         private readonly IdempotencyService $idempotencyService,
         private readonly RegistrationQrCodeService $qrCodeService,
+        private readonly PostgresRlsContext $rlsContext,
     ) {}
 
     public function myRegistrations(Request $request): JsonResponse
@@ -26,16 +28,18 @@ class RegistrationController extends Controller
         $user = $request->user();
         $perPage = min(max((int) $request->integer('per_page', 20), 1), 100);
 
-        $query = Registration::query()
-            ->with(['event.organization', 'participant', 'attendance'])
-            ->where('user_id', $user->id)
-            ->orderByDesc('registered_at');
+        $paginator = $this->rlsContext->run($user->id, null, function () use ($user, $request, $perPage) {
+            $query = Registration::query()
+                ->with(['event.organization', 'participant', 'attendance'])
+                ->where('user_id', $user->id)
+                ->orderByDesc('registered_at');
 
-        if ($status = $request->string('status')->trim()->toString()) {
-            $query->where('status', $status);
-        }
+            if ($status = $request->string('status')->trim()->toString()) {
+                $query->where('status', $status);
+            }
 
-        $paginator = $query->paginate($perPage);
+            return $query->paginate($perPage);
+        });
 
         return response()->json([
             'data' => RegistrationResource::collection($paginator->items()),

@@ -11,14 +11,18 @@ use App\Models\RegistrationQrToken;
 use App\Models\User;
 use App\Notifications\EventFlowNotification;
 use App\Services\Auditing\AuditLogger;
+use App\Services\Tenancy\PostgresRlsContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** Records eligible check-ins with tenant checks and single-use QR verification. */
+/** Records eligible check-ins with tenant checks and single-use QR verification under PostgreSQL RLS. */
 final class AttendanceService
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly PostgresRlsContext $rlsContext,
+    ) {}
 
     public function markPresent(
         User $actor,
@@ -31,7 +35,7 @@ final class AttendanceService
             throw new NotFoundHttpException('El recurso solicitado no existe o no está disponible.');
         }
 
-        return DB::transaction(function () use ($actor, $organization, $eventId, $registrationId, $qrToken): Registration {
+        return $this->rlsContext->run($actor->id, $organization->id, function () use ($actor, $organization, $eventId, $registrationId, $qrToken): Registration {
             $event = Event::query()
                 ->whereKey($eventId)
                 ->where('organization_id', $organization->id)
@@ -89,6 +93,7 @@ final class AttendanceService
 
             if (! $attendance) {
                 $attendance = Attendance::create([
+                    'organization_id' => $organization->id,
                     'event_id' => $event->id,
                     'registration_id' => $registration->id,
                     'recorded_by' => $actor->id,
@@ -104,7 +109,7 @@ final class AttendanceService
                 );
 
                 $participant = $registration->participant;
-                DB::afterCommit(function () use ($participant, $event, $registration): void {
+                DB::afterCommit(function () use ($participant, $event, $registration, $organization): void {
                     $participant->notify(new EventFlowNotification(
                         kind: 'attendance.recorded',
                         title: 'Asistencia registrada',
@@ -112,6 +117,7 @@ final class AttendanceService
                         url: rtrim((string) config('eventflow.frontend_url'), '/').'/my/reservations',
                         eventId: $event->id,
                         registrationId: $registration->id,
+                        organizationId: $organization->id,
                     ));
                 });
             }

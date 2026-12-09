@@ -11,6 +11,7 @@ class Attendance extends Model
     use HasUuids;
 
     protected $fillable = [
+        'organization_id',
         'event_id',
         'registration_id',
         'recorded_by',

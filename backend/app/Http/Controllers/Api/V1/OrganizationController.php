@@ -11,6 +11,8 @@ use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Auditing\AuditLogger;
+use App\Services\Cache\EventFlowCache;
+use App\Services\Tenancy\PostgresRlsContext;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,19 +21,27 @@ use Illuminate\Support\Str;
 
 class OrganizationController extends Controller
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly PostgresRlsContext $rlsContext,
+        private readonly EventFlowCache $cache,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
 
-        $organizations = $user->activeMemberships()
-            ->with('organization')
-            ->get()
-            ->pluck('organization')
-            ->filter()
-            ->values();
+        $organizations = $this->rlsContext->run(
+            $user->id,
+            null,
+            fn () => $user->activeMemberships()
+                ->with('organization')
+                ->get()
+                ->pluck('organization')
+                ->filter()
+                ->values(),
+        );
 
         return response()->json([
             'data' => OrganizationResource::collection($organizations),
@@ -45,7 +55,7 @@ class OrganizationController extends Controller
         $name = $request->string('name')->toString();
         $requestedSlug = $request->input('slug');
 
-        $organization = DB::transaction(function () use ($user, $name, $requestedSlug): Organization {
+        $organization = $this->rlsContext->run($user->id, null, function () use ($user, $name, $requestedSlug): Organization {
             if (is_string($requestedSlug) && $requestedSlug !== '') {
                 $exists = Organization::query()->where('slug', $requestedSlug)->exists();
                 if ($exists) {
@@ -66,6 +76,8 @@ class OrganizationController extends Controller
                 'status' => 'active',
             ]);
 
+            $this->rlsContext->applyLocal($user->id, $org->id);
+
             $membership = Membership::create([
                 'user_id' => $user->id,
                 'organization_id' => $org->id,
@@ -76,6 +88,10 @@ class OrganizationController extends Controller
             $this->auditLogger->record($user, $org, 'organization.created', $org, after: ['name' => $org->name, 'slug' => $org->slug]);
             $this->auditLogger->record($user, $org, 'membership.created', $membership, after: ['role' => Membership::ROLE_OWNER, 'status' => 'active']);
 
+            DB::afterCommit(function () use ($org): void {
+                $this->cache->invalidateOrganizationSummary($org->id);
+            });
+
             return $org;
         });
 
@@ -84,49 +100,62 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function summary(TenantContext $tenantContext): JsonResponse
+    public function summary(Request $request, TenantContext $tenantContext): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
         $org = $tenantContext->organization();
+        $membership = $tenantContext->membership();
 
-        $publishedEvents = Event::query()
-            ->where('organization_id', $org->id)
-            ->where('status', Event::STATUS_PUBLISHED)
-            ->count();
+        $data = $this->cache->rememberOrganizationSummary(
+            $org,
+            $user,
+            $membership,
+            fn (): array => $this->rlsContext->run($user->id, $org->id, function () use ($org, $request): array {
+                $publishedEvents = Event::query()
+                    ->where('organization_id', $org->id)
+                    ->where('status', Event::STATUS_PUBLISHED)
+                    ->count();
 
-        $upcomingEventsQuery = Event::query()
-            ->where('organization_id', $org->id)
-            ->where('status', Event::STATUS_PUBLISHED)
-            ->where('start_at', '>=', now());
+                $upcomingEventsQuery = Event::query()
+                    ->where('organization_id', $org->id)
+                    ->where('status', Event::STATUS_PUBLISHED)
+                    ->where('start_at', '>=', now());
 
-        $upcomingEvents = (clone $upcomingEventsQuery)->count();
+                $upcomingEvents = (clone $upcomingEventsQuery)->count();
 
-        $activeRegistrations = (int) Event::query()
-            ->where('organization_id', $org->id)
-            ->sum('confirmed_count');
+                $activeRegistrations = (int) Event::query()
+                    ->where('organization_id', $org->id)
+                    ->sum('confirmed_count');
 
-        $upcoming = $upcomingEventsQuery
-            ->orderBy('start_at')
-            ->limit(5)
-            ->get()
-            ->map(fn (Event $event): array => [
-                'id' => $event->id,
-                'title' => $event->title,
-                'slug' => $event->slug,
-                'status' => $event->status,
-                'start_at' => $event->start_at?->toIso8601String(),
-                'end_at' => $event->end_at?->toIso8601String(),
-                'modality' => $event->modality,
-                'location' => $event->location,
-            ]);
+                $upcoming = $upcomingEventsQuery
+                    ->orderBy('start_at')
+                    ->limit(5)
+                    ->get()
+                    ->map(fn (Event $event): array => [
+                        'id' => $event->id,
+                        'title' => $event->title,
+                        'slug' => $event->slug,
+                        'status' => $event->status,
+                        'start_at' => $event->start_at?->toIso8601String(),
+                        'end_at' => $event->end_at?->toIso8601String(),
+                        'modality' => $event->modality,
+                        'location' => $event->location,
+                    ])
+                    ->all();
+
+                return [
+                    'organization' => (new OrganizationResource($org))->resolve($request),
+                    'published_events' => $publishedEvents,
+                    'upcoming_events' => $upcomingEvents,
+                    'active_registrations' => $activeRegistrations,
+                    'upcoming' => $upcoming,
+                ];
+            }),
+        );
 
         return response()->json([
-            'data' => [
-                'organization' => new OrganizationResource($org),
-                'published_events' => $publishedEvents,
-                'upcoming_events' => $upcomingEvents,
-                'active_registrations' => $activeRegistrations,
-                'upcoming' => $upcoming,
-            ],
+            'data' => $data,
         ]);
     }
 

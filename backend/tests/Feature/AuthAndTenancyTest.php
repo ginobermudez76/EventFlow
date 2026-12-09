@@ -174,9 +174,11 @@ class AuthAndTenancyTest extends TestCase
         $operatorA = User::factory()->create();
         $participantA = User::factory()->create();
 
-        Membership::create(['user_id' => $adminA->id, 'organization_id' => $orgA->id, 'role' => 'admin', 'status' => 'active']);
-        Membership::create(['user_id' => $operatorA->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
-        Membership::create(['user_id' => $participantA->id, 'organization_id' => $orgA->id, 'role' => 'participant', 'status' => 'active']);
+        $this->inTenantContext($orgA->id, function () use ($adminA, $operatorA, $participantA, $orgA): void {
+            Membership::create(['user_id' => $adminA->id, 'organization_id' => $orgA->id, 'role' => 'admin', 'status' => 'active']);
+            Membership::create(['user_id' => $operatorA->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
+            Membership::create(['user_id' => $participantA->id, 'organization_id' => $orgA->id, 'role' => 'participant', 'status' => 'active']);
+        });
 
         $jwt = app(JwtService::class);
         $adminToken = $jwt->issueAccessToken($adminA);

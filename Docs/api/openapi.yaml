@@ -79,6 +79,10 @@ paths:
           $ref: '#/components/responses/UnauthorizedProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /auth/register:
     post:
@@ -103,6 +107,10 @@ paths:
           $ref: '#/components/responses/ConflictProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /auth/logout:
     post:
@@ -117,6 +125,10 @@ paths:
           description: Sesión cerrada
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /auth/refresh:
     post:
@@ -137,6 +149,10 @@ paths:
           $ref: '#/components/responses/UnauthorizedProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /me:
     get:
@@ -369,6 +385,8 @@ paths:
                 $ref: '#/components/schemas/PaginatedEventListItems'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
 
   /events/{slug}:
     get:
@@ -395,6 +413,8 @@ paths:
                     $ref: '#/components/schemas/EventListItem'
         '404':
           $ref: '#/components/responses/NotFoundProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
 
   /events/{event}/registrations:
     post:
@@ -423,6 +443,10 @@ paths:
           $ref: '#/components/responses/ConflictProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /registrations/{registration}/cancel:
     post:
@@ -451,6 +475,10 @@ paths:
           $ref: '#/components/responses/NotFoundProblem'
         '409':
           $ref: '#/components/responses/ConflictProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
   /organizations/{organization}/events:
     get:
@@ -881,6 +909,10 @@ paths:
           $ref: '#/components/responses/ConflictProblem'
         '422':
           $ref: '#/components/responses/ValidationProblem'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsProblem'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableProblem'
 
 components:
   securitySchemes:
@@ -1467,3 +1499,39 @@ components:
             errors:
               email:
                 - El campo correo electrónico es obligatorio.
+    TooManyRequestsProblem:
+      description: Límite temporal de solicitudes excedido
+      headers:
+        Retry-After:
+          description: Segundos sugeridos antes de reintentar
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/rate-limit-exceeded
+            title: Too Many Requests
+            status: 429
+            detail: Has excedido el límite temporal de solicitudes. Intenta nuevamente más tarde.
+            instance: /api/v1/auth/login
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000
+    ServiceUnavailableProblem:
+      description: Servicio de protección de solicitudes temporalmente no disponible
+      headers:
+        Retry-After:
+          description: Segundos sugeridos antes de reintentar
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://api.eventflow.example/problems/service-unavailable
+            title: Service Unavailable
+            status: 503
+            detail: El servicio de protección de solicitudes no está disponible temporalmente. Intenta nuevamente en unos segundos.
+            instance: /api/v1/auth/login
+            correlation_id: 550e8400-e29b-41d4-a716-446655440000

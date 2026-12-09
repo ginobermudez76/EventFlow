@@ -19,6 +19,7 @@ class Registration extends Model
     public const STATUS_WAITLISTED = 'waitlisted';
 
     protected $fillable = [
+        'organization_id',
         'event_id',
         'user_id',
         'status',

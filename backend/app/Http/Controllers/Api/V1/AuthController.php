@@ -10,6 +10,7 @@ use App\Http\Resources\MembershipResource;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\Auth\JwtService;
+use App\Services\Tenancy\PostgresRlsContext;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,10 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly JwtService $jwtService) {}
+    public function __construct(
+        private readonly JwtService $jwtService,
+        private readonly PostgresRlsContext $rlsContext,
+    ) {}
 
     public function register(RegisterRequest $request): JsonResponse
     {
@@ -76,7 +80,11 @@ class AuthController extends Controller
         }
 
         $tokens = $this->jwtService->issueTokenPair($user);
-        $memberships = $user->activeMemberships()->with('organization')->get();
+        $memberships = $this->rlsContext->run(
+            $user->id,
+            null,
+            fn () => $user->activeMemberships()->with('organization')->get(),
+        );
 
         return $this->withRefreshCookie(response()->json([
             'data' => [
@@ -122,7 +130,11 @@ class AuthController extends Controller
             $refreshToken,
         );
 
-        $memberships = $rotated['user']->activeMemberships()->with('organization')->get();
+        $memberships = $this->rlsContext->run(
+            $rotated['user']->id,
+            null,
+            fn () => $rotated['user']->activeMemberships()->with('organization')->get(),
+        );
 
         return $this->withRefreshCookie(response()->json([
             'data' => [
