@@ -4,7 +4,7 @@ EventFlow es una SPA con API REST para que organizaciones publiquen eventos, adm
 
 ## Propósito y alcance
 
-El caso académico implementa un flujo transaccional demostrable: crear una organización, publicar un evento, solicitar o cancelar una reserva, validar capacidad concurrente y registrar asistencia. El alcance acordado también incluye lista de espera con promoción manual, QR de check-in de un solo uso y notificaciones asíncronas. Pagos/reembolsos, reservas temporales, RLS de PostgreSQL, roles globales de superadministración, archivos y operación cloud productiva quedan fuera.
+El caso académico implementado cubre un flujo transaccional demostrable: crear una organización, publicar un evento, solicitar o cancelar una reserva, validar capacidad concurrente y registrar asistencia. El alcance aprobado también contempla lista de espera con promoción manual, QR de check-in de un solo uso, notificaciones asíncronas, PostgreSQL RLS y Redis para protección de endpoints y caché selectiva. La implementación de RLS y Redis aún está pendiente. Pagos/reembolsos, reservas temporales, roles globales de superadministración, archivos y operación cloud productiva quedan fuera.
 
 ## Dominio
 
@@ -18,14 +18,16 @@ El caso académico implementa un flujo transaccional demostrable: crear una orga
 
 - Backend: PHP 8.5 y Laravel 13, organizado como monolito modular.
 - API REST: JSON, JWT de acceso y refresh token rotativo en cookie HttpOnly.
-- Persistencia: PostgreSQL 16 como fuente de verdad.
+- Persistencia: PostgreSQL 16 como fuente de verdad, con aislamiento por aplicación y RLS cuando se complete ADR-007.
+- Protección y caché: Redis privado para rate limiting distribuido y caché selectiva no autoritativa; no guarda contraseñas ni tokens.
 - Frontend: SPA React, TypeScript y Vite, conectada a API real (sin fallback mock).
-- Desarrollo: Docker Compose con PostgreSQL, backend, worker Laravel Queue y frontend.
+- Entorno objetivo: Docker Compose con PostgreSQL, Redis, backend, worker Laravel Queue y frontend. El Compose actual aún no integra Redis.
 
 ## Documentación
 
 - [ADRs](Docs/ADRs/)
 - [Aclaración de alcance de ADR-006](Docs/ADR-006_ACLARAMIENTO.md)
+- [ADR-016 — Redis para protección de API y caché selectiva](Docs/ADRs/ADR-016.md)
 - [Contrato OpenAPI](Docs/api/openapi.yaml)
 - [Guía detallada del frontend](Docs/FRONTEND_MOCKUPS_SPEC.md)
 - [README de backend](backend/README.md)
