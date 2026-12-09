@@ -6,6 +6,7 @@ use App\Exceptions\ConflictException;
 use App\Exceptions\DomainException;
 use App\Models\Event;
 use App\Models\Organization;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -150,11 +151,22 @@ final class EventLifecycleService
 
         $slug = $base;
         $counter = 2;
-        while (Event::query()->where('slug', $slug)->exists()) {
+        while ($this->slugExists($slug)) {
             $slug = "{$base}-{$counter}";
             $counter++;
         }
 
         return $slug;
+    }
+
+    private function slugExists(string $slug): bool
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $row = DB::selectOne('SELECT app_event_slug_exists(?) AS exists', [$slug]);
+
+            return (bool) ($row->exists ?? false);
+        }
+
+        return Event::query()->where('slug', $slug)->exists();
     }
 }

@@ -19,7 +19,7 @@ class AttendanceApiTest extends TestCase
 
     private function createEvent(Organization $org): Event
     {
-        return Event::create([
+        return $this->inTenantContext($org->id, fn (): Event => Event::create([
             'organization_id' => $org->id,
             'title' => 'Evento Asistencia',
             'slug' => 'evento-asistencia-'.Str::random(6),
@@ -34,7 +34,7 @@ class AttendanceApiTest extends TestCase
             'capacity' => 20,
             'confirmed_count' => 0,
             'published_at' => now(),
-        ]);
+        ]));
     }
 
     public function test_operator_can_list_and_mark_attendance_idempotently(): void
@@ -43,19 +43,23 @@ class AttendanceApiTest extends TestCase
         $event = $this->createEvent($org);
 
         $operator = User::factory()->create();
-        Membership::create(['user_id' => $operator->id, 'organization_id' => $org->id, 'role' => 'operator', 'status' => 'active']);
         $participant = User::factory()->create();
 
         $jwt = app(JwtService::class);
         $opToken = $jwt->issueAccessToken($operator);
         $partToken = $jwt->issueAccessToken($participant);
 
-        $reg = Registration::create([
-            'event_id' => $event->id,
-            'user_id' => $participant->id,
-            'status' => Registration::STATUS_CONFIRMED,
-            'registered_at' => now(),
-        ]);
+        $reg = $this->inTenantContext($org->id, function () use ($operator, $org, $event, $participant): Registration {
+            Membership::create(['user_id' => $operator->id, 'organization_id' => $org->id, 'role' => 'operator', 'status' => 'active']);
+
+            return Registration::create([
+                'organization_id' => $org->id,
+                'event_id' => $event->id,
+                'user_id' => $participant->id,
+                'status' => Registration::STATUS_CONFIRMED,
+                'registered_at' => now(),
+            ]);
+        });
 
         // Participant cannot access attendance endpoints
         $this->withToken($partToken)
@@ -88,7 +92,7 @@ class AttendanceApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.attendance', 'present');
 
-        $this->assertSame(1, Attendance::query()->where('registration_id', $reg->id)->count());
+        $this->assertSame(1, $this->inTenantContext($org->id, fn (): int => Attendance::query()->where('registration_id', $reg->id)->count()));
 
         // Filter present vs pending
         $this->withToken($opToken)
@@ -110,23 +114,28 @@ class AttendanceApiTest extends TestCase
         $eventB = $this->createEvent($orgB);
 
         $adminA = User::factory()->create();
-        Membership::create(['user_id' => $adminA->id, 'organization_id' => $orgA->id, 'role' => 'admin', 'status' => 'active']);
         $participant = User::factory()->create();
 
-        $cancelledReg = Registration::create([
-            'event_id' => $eventA->id,
-            'user_id' => $participant->id,
-            'status' => Registration::STATUS_CANCELLED,
-            'registered_at' => now(),
-            'cancelled_at' => now(),
-        ]);
+        $cancelledReg = $this->inTenantContext($orgA->id, function () use ($adminA, $orgA, $eventA, $participant): Registration {
+            Membership::create(['user_id' => $adminA->id, 'organization_id' => $orgA->id, 'role' => 'admin', 'status' => 'active']);
 
-        $otherEventReg = Registration::create([
+            return Registration::create([
+                'organization_id' => $orgA->id,
+                'event_id' => $eventA->id,
+                'user_id' => $participant->id,
+                'status' => Registration::STATUS_CANCELLED,
+                'registered_at' => now(),
+                'cancelled_at' => now(),
+            ]);
+        });
+
+        $otherEventReg = $this->inTenantContext($orgB->id, fn (): Registration => Registration::create([
+            'organization_id' => $orgB->id,
             'event_id' => $eventB->id,
             'user_id' => $participant->id,
             'status' => Registration::STATUS_CONFIRMED,
             'registered_at' => now(),
-        ]);
+        ]));
 
         $token = app(JwtService::class)->issueAccessToken($adminA);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Event;
 use App\Models\Membership;
 use App\Models\Organization;
@@ -61,18 +62,19 @@ class WaitlistAndQrTest extends TestCase
         Queue::fake();
         [$organization, $event, $owner, $ownerToken] = $this->eventWithOwner();
         $participant = User::factory()->create();
-        $registration = Registration::create([
+        $registration = $this->inTenantContext($organization->id, fn (): Registration => Registration::create([
+            'organization_id' => $organization->id,
             'event_id' => $event->id,
             'user_id' => $participant->id,
             'status' => Registration::STATUS_CONFIRMED,
             'registered_at' => now(),
-        ]);
+        ]));
         $qr = $this->withToken(app(JwtService::class)->issueAccessToken($participant))
             ->postJson("/api/v1/registrations/{$registration->id}/qr")
             ->assertCreated()
             ->assertJsonStructure(['data' => ['token', 'expires_at']]);
         $plainToken = $qr->json('data.token');
-        $stored = RegistrationQrToken::query()->where('registration_id', $registration->id)->whereNull('revoked_at')->firstOrFail();
+        $stored = $this->inTenantContext($organization->id, fn (): RegistrationQrToken => RegistrationQrToken::query()->where('registration_id', $registration->id)->whereNull('revoked_at')->firstOrFail());
         $this->assertNotSame($plainToken, $stored->token_hash);
         $this->assertSame(hash('sha256', $plainToken), $stored->token_hash);
 
@@ -83,8 +85,8 @@ class WaitlistAndQrTest extends TestCase
             ->assertJsonPath('data.registration.id', $registration->id)
             ->assertJsonPath('data.attendance', 'present');
 
-        $this->assertDatabaseHas('attendances', ['registration_id' => $registration->id]);
-        $this->assertNotNull($stored->fresh()->used_at);
+        $this->assertSame(1, $this->inTenantContext($organization->id, fn (): int => Attendance::query()->where('registration_id', $registration->id)->count()));
+        $this->assertNotNull($this->inTenantContext($organization->id, fn () => $stored->fresh()->used_at));
 
         $this->withToken($ownerToken)
             ->withHeader('Idempotency-Key', (string) Str::uuid())
@@ -97,31 +99,34 @@ class WaitlistAndQrTest extends TestCase
     {
         $organization = Organization::create(['name' => 'Community', 'slug' => 'community-'.Str::random(5), 'status' => 'active']);
         $owner = User::factory()->create();
-        Membership::create([
-            'user_id' => $owner->id,
-            'organization_id' => $organization->id,
-            'role' => Membership::ROLE_OWNER,
-            'status' => 'active',
-        ]);
-        $event = Event::create([
-            'organization_id' => $organization->id,
-            'title' => 'Community Meetup',
-            'slug' => 'meetup-'.Str::random(8),
-            'description' => 'Test event for waitlist and QR flows.',
-            'status' => Event::STATUS_PUBLISHED,
-            'modality' => 'in_person',
-            'visibility' => 'public',
-            'location' => 'Quito',
-            'timezone' => 'America/Guayaquil',
-            'start_at' => now()->addDays(5),
-            'end_at' => now()->addDays(5)->addHours(2),
-            'registration_opens_at' => now()->subDay(),
-            'registration_closes_at' => now()->addDays(4),
-            'capacity' => 1,
-            'confirmed_count' => 0,
-            'waitlist_enabled' => true,
-            'published_at' => now(),
-        ]);
+        $event = $this->inTenantContext($organization->id, function () use ($owner, $organization): Event {
+            Membership::create([
+                'user_id' => $owner->id,
+                'organization_id' => $organization->id,
+                'role' => Membership::ROLE_OWNER,
+                'status' => 'active',
+            ]);
+
+            return Event::create([
+                'organization_id' => $organization->id,
+                'title' => 'Community Meetup',
+                'slug' => 'meetup-'.Str::random(8),
+                'description' => 'Test event for waitlist and QR flows.',
+                'status' => Event::STATUS_PUBLISHED,
+                'modality' => 'in_person',
+                'visibility' => 'public',
+                'location' => 'Quito',
+                'timezone' => 'America/Guayaquil',
+                'start_at' => now()->addDays(5),
+                'end_at' => now()->addDays(5)->addHours(2),
+                'registration_opens_at' => now()->subDay(),
+                'registration_closes_at' => now()->addDays(4),
+                'capacity' => 1,
+                'confirmed_count' => 0,
+                'waitlist_enabled' => true,
+                'published_at' => now(),
+            ]);
+        });
 
         return [$organization, $event, $owner, app(JwtService::class)->issueAccessToken($owner)];
     }

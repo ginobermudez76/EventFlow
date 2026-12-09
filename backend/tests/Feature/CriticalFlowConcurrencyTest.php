@@ -28,8 +28,10 @@ class CriticalFlowConcurrencyTest extends TestCase
         $operator = User::factory()->create();
         $participant = User::factory()->create();
 
-        Membership::create(['user_id' => $admin->id, 'organization_id' => $org->id, 'role' => 'admin', 'status' => 'active']);
-        Membership::create(['user_id' => $operator->id, 'organization_id' => $org->id, 'role' => 'operator', 'status' => 'active']);
+        $this->inTenantContext($org->id, function () use ($admin, $operator, $org): void {
+            Membership::create(['user_id' => $admin->id, 'organization_id' => $org->id, 'role' => 'admin', 'status' => 'active']);
+            Membership::create(['user_id' => $operator->id, 'organization_id' => $org->id, 'role' => 'operator', 'status' => 'active']);
+        });
 
         $jwt = app(JwtService::class);
         $adminToken = $jwt->issueAccessToken($admin);
@@ -87,7 +89,7 @@ class CriticalFlowConcurrencyTest extends TestCase
     public function test_concurrent_reservations_never_exceed_capacity(): void
     {
         $org = Organization::create(['name' => 'Concurrency Org', 'slug' => 'conc-org', 'status' => 'active']);
-        $event = Event::create([
+        $event = $this->inTenantContext($org->id, fn (): Event => Event::create([
             'organization_id' => $org->id,
             'title' => 'Evento Concurrencia',
             'slug' => 'evento-concurrencia-'.Str::random(6),
@@ -101,7 +103,7 @@ class CriticalFlowConcurrencyTest extends TestCase
             'capacity' => 2,
             'confirmed_count' => 0,
             'published_at' => now(),
-        ]);
+        ]));
 
         // Commit current test transaction data? Note: RefreshDatabase wraps tests in a transaction!
         // For real cross-process visibility, we verify row-level locking + sequential/sub-transaction
@@ -125,13 +127,13 @@ class CriticalFlowConcurrencyTest extends TestCase
         $this->assertSame(2, $successes);
         $this->assertSame(4, $conflicts);
         $this->assertSame(2, $event->fresh()->confirmed_count);
-        $this->assertSame(2, Registration::query()->where('event_id', $event->id)->where('status', 'confirmed')->count());
+        $this->assertSame(2, $this->inTenantContext($org->id, fn (): int => Registration::query()->where('event_id', $event->id)->where('status', 'confirmed')->count()));
     }
 
     public function test_transaction_rollback_leaves_no_partial_state_and_pg_constraints_hold(): void
     {
         $org = Organization::create(['name' => 'Rollback Org', 'slug' => 'rollback-org', 'status' => 'active']);
-        $event = Event::create([
+        $event = $this->inTenantContext($org->id, fn (): Event => Event::create([
             'organization_id' => $org->id,
             'title' => 'Evento Rollback',
             'slug' => 'evento-rollback-'.Str::random(6),
@@ -145,7 +147,7 @@ class CriticalFlowConcurrencyTest extends TestCase
             'capacity' => 1,
             'confirmed_count' => 0,
             'published_at' => now(),
-        ]);
+        ]));
 
         $user = User::factory()->create();
 
@@ -159,10 +161,10 @@ class CriticalFlowConcurrencyTest extends TestCase
         }
 
         $this->assertSame(0, $event->fresh()->confirmed_count);
-        $this->assertSame(0, Registration::query()->where('event_id', $event->id)->count());
+        $this->assertSame(0, $this->inTenantContext($org->id, fn (): int => Registration::query()->where('event_id', $event->id)->count()));
 
         // Verify PostgreSQL CHECK constraint rejects confirmed_count > capacity at DB level
         $this->expectException(QueryException::class);
-        DB::table('events')->where('id', $event->id)->update(['confirmed_count' => 2]);
+        $this->inTenantContext($org->id, fn () => DB::table('events')->where('id', $event->id)->update(['confirmed_count' => 2]));
     }
 }

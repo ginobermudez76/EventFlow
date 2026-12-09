@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Channels\TenantAwareDatabaseChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -22,12 +23,13 @@ class EventFlowNotification extends Notification implements ShouldQueue
         public string $url,
         public ?string $eventId = null,
         public ?string $registrationId = null,
+        public ?string $organizationId = null,
     ) {}
 
     /** @return array<int, string> */
     public function via(object $notifiable): array
     {
-        return ['database', 'mail'];
+        return [TenantAwareDatabaseChannel::class, 'mail'];
     }
 
     /** @return array<string, mixed> */
@@ -40,6 +42,7 @@ class EventFlowNotification extends Notification implements ShouldQueue
             'url' => $this->url,
             'event_id' => $this->eventId,
             'registration_id' => $this->registrationId,
+            'organization_id' => $this->organizationId,
         ];
     }
 

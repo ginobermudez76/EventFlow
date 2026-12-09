@@ -10,15 +10,20 @@ use App\Models\RegistrationQrToken;
 use App\Models\User;
 use App\Notifications\EventFlowNotification;
 use App\Services\Auditing\AuditLogger;
-use Illuminate\Auth\Access\AuthorizationException;
+use App\Services\Cache\EventFlowCache;
+use App\Services\Tenancy\PostgresRlsContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** Handles transactional reservations, wait-list promotion, and cancellation. */
+/** Handles transactional reservations, wait-list promotion, and cancellation under PostgreSQL RLS. */
 final class RegistrationService
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly PostgresRlsContext $rlsContext,
+        private readonly EventFlowCache $cache,
+    ) {}
 
     public function reserve(User $participant, string $eventId): Registration
     {
@@ -26,7 +31,14 @@ final class RegistrationService
             throw new NotFoundHttpException('El recurso solicitado no existe o no está disponible.');
         }
 
-        return DB::transaction(function () use ($participant, $eventId): Registration {
+        return $this->rlsContext->run($participant->id, null, function () use ($participant, $eventId): Registration {
+            $eventOrgId = Event::query()->whereKey($eventId)->value('organization_id');
+            if (! is_string($eventOrgId)) {
+                throw new NotFoundHttpException('El evento solicitado no existe.');
+            }
+
+            $this->rlsContext->applyLocal($participant->id, $eventOrgId);
+
             $event = Event::query()->whereKey($eventId)->lockForUpdate()->first();
             if (! $event) {
                 throw new NotFoundHttpException('El evento solicitado no existe.');
@@ -66,6 +78,7 @@ final class RegistrationService
                 : null;
 
             $registration = Registration::create([
+                'organization_id' => $event->organization_id,
                 'event_id' => $event->id,
                 'user_id' => $participant->id,
                 'status' => $isFull ? Registration::STATUS_WAITLISTED : Registration::STATUS_CONFIRMED,
@@ -86,6 +99,9 @@ final class RegistrationService
             );
 
             DB::afterCommit(function () use ($participant, $event, $registration, $isFull): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($event->organization_id);
+
                 $participant->notify(new EventFlowNotification(
                     kind: $isFull ? 'registration.waitlisted' : 'registration.confirmed',
                     title: $isFull ? 'Te uniste a la lista de espera' : 'Reserva confirmada',
@@ -95,6 +111,7 @@ final class RegistrationService
                     url: rtrim((string) config('eventflow.frontend_url'), '/').'/events/'.$event->slug,
                     eventId: $event->id,
                     registrationId: $registration->id,
+                    organizationId: $event->organization_id,
                 ));
             });
 
@@ -108,23 +125,21 @@ final class RegistrationService
             throw new NotFoundHttpException('El recurso solicitado no existe o no está disponible.');
         }
 
-        return DB::transaction(function () use ($actor, $registrationId): Registration {
-            $eventId = Registration::query()
+        return $this->rlsContext->run($actor->id, null, function () use ($actor, $registrationId): Registration {
+            $ownRecord = Registration::query()
                 ->whereKey($registrationId)
                 ->where('user_id', $actor->id)
-                ->value('event_id');
+                ->first(['id', 'event_id', 'organization_id']);
 
-            if (! is_string($eventId)) {
-                $exists = Registration::query()->whereKey($registrationId)->exists();
-                if ($exists) {
-                    throw new AuthorizationException('No tienes permisos para cancelar esta reserva.');
-                }
-
+            if (! $ownRecord) {
+                // Under RLS + ADR-007/ADR-008, non-owned registrations are hidden (404).
                 throw new NotFoundHttpException('La reserva solicitada no existe.');
             }
 
+            $this->rlsContext->applyLocal($actor->id, $ownRecord->organization_id);
+
             // All reservation flows acquire locks in event -> registration order.
-            $event = Event::query()->whereKey($eventId)->lockForUpdate()->firstOrFail();
+            $event = Event::query()->whereKey($ownRecord->event_id)->lockForUpdate()->firstOrFail();
             $registration = Registration::query()
                 ->whereKey($registrationId)
                 ->where('event_id', $event->id)
@@ -168,6 +183,9 @@ final class RegistrationService
             );
 
             DB::afterCommit(function () use ($actor, $event, $registration): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($event->organization_id);
+
                 $actor->notify(new EventFlowNotification(
                     kind: 'registration.cancelled',
                     title: 'Reserva cancelada',
@@ -175,6 +193,7 @@ final class RegistrationService
                     url: rtrim((string) config('eventflow.frontend_url'), '/').'/my/reservations',
                     eventId: $event->id,
                     registrationId: $registration->id,
+                    organizationId: $event->organization_id,
                 ));
             });
 
@@ -184,7 +203,7 @@ final class RegistrationService
 
     public function promote(Organization $organization, User $actor, string $eventId, string $registrationId): Registration
     {
-        return DB::transaction(function () use ($organization, $actor, $eventId, $registrationId): Registration {
+        return $this->rlsContext->run($actor->id, $organization->id, function () use ($organization, $actor, $eventId, $registrationId): Registration {
             $event = Event::query()
                 ->whereKey($eventId)
                 ->where('organization_id', $organization->id)
@@ -248,7 +267,10 @@ final class RegistrationService
             );
 
             $participant = $registration->participant;
-            DB::afterCommit(function () use ($participant, $event, $registration): void {
+            DB::afterCommit(function () use ($participant, $event, $registration, $organization): void {
+                $this->cache->invalidatePublicCatalog();
+                $this->cache->invalidateOrganizationSummary($organization->id);
+
                 $participant->notify(new EventFlowNotification(
                     kind: 'registration.promoted',
                     title: 'Tu reserva fue confirmada',
@@ -256,6 +278,7 @@ final class RegistrationService
                     url: rtrim((string) config('eventflow.frontend_url'), '/').'/my/reservations',
                     eventId: $event->id,
                     registrationId: $registration->id,
+                    organizationId: $organization->id,
                 ));
             });
 

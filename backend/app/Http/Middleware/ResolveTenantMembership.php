@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Tenancy\PostgresRlsContext;
 use App\Services\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -14,12 +15,15 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Resolves the target organization from an authenticated user's active membership
- * and enforces optional tenant role requirements.
+ * Resolves the target organization from an authenticated user's active membership,
+ * enforces optional tenant role requirements, and scopes DB queries via PostgresRlsContext.
  */
 class ResolveTenantMembership
 {
-    public function __construct(private readonly TenantContext $tenantContext) {}
+    public function __construct(
+        private readonly TenantContext $tenantContext,
+        private readonly PostgresRlsContext $rlsContext,
+    ) {}
 
     /**
      * @throws AuthenticationException
@@ -39,18 +43,26 @@ class ResolveTenantMembership
             throw new NotFoundHttpException('El recurso solicitado no existe o no está disponible.');
         }
 
-        $organization = Organization::query()
-            ->where('id', $orgId)
-            ->where('status', 'active')
-            ->first();
+        [$organization, $membership] = $this->rlsContext->run($user->id, null, function () use ($user, $orgId): array {
+            $organization = Organization::query()
+                ->where('id', $orgId)
+                ->where('status', 'active')
+                ->first();
+
+            if (! $organization) {
+                return [null, null];
+            }
+
+            $membership = $user->activeMemberships()
+                ->where('organization_id', $organization->id)
+                ->first();
+
+            return [$organization, $membership];
+        });
 
         if (! $organization) {
             throw new NotFoundHttpException('El recurso solicitado no existe o no está disponible.');
         }
-
-        $membership = $user->activeMemberships()
-            ->where('organization_id', $organization->id)
-            ->first();
 
         if (! $membership) {
             throw new AuthorizationException('No tienes permisos para operar sobre esta organización.');
@@ -62,6 +74,10 @@ class ResolveTenantMembership
 
         $this->tenantContext->set($organization, $membership);
 
-        return $next($request);
+        if ($request->routeIs('organizations.summary')) {
+            return $next($request);
+        }
+
+        return $this->rlsContext->run($user->id, $organization->id, fn (): Response => $next($request));
     }
 }

@@ -20,7 +20,7 @@ class ConcurrentProcessesTest extends TestCase
             'status' => 'active',
         ]);
 
-        $event = Event::create([
+        $event = $this->inTenantContext($org->id, fn (): Event => Event::create([
             'organization_id' => $org->id,
             'title' => 'Parallel Race Event',
             'slug' => 'parallel-race-'.Str::random(6),
@@ -34,7 +34,7 @@ class ConcurrentProcessesTest extends TestCase
             'capacity' => 2,
             'confirmed_count' => 0,
             'published_at' => now(),
-        ]);
+        ]));
 
         $users = User::factory()->count(5)->create();
 
@@ -69,9 +69,9 @@ PHP;
             $this->assertSame(2, $counts['OK'] ?? 0, 'Outputs: '.implode(', ', $results));
             $this->assertSame(3, $counts['CONFLICT'] ?? 0, 'Outputs: '.implode(', ', $results));
             $this->assertSame(2, $event->fresh()->confirmed_count);
-            $this->assertSame(2, Registration::query()->where('event_id', $event->id)->where('status', 'confirmed')->count());
+            $this->assertSame(2, $this->inTenantContext($org->id, fn (): int => Registration::query()->where('event_id', $event->id)->where('status', 'confirmed')->count()));
         } finally {
-            $org->delete();
+            $this->inTenantContext($org->id, fn () => $org->delete());
             User::query()->whereIn('id', $users->pluck('id'))->delete();
         }
     }

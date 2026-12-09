@@ -19,6 +19,10 @@ return [
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
+    'rls_runtime_role' => env('DB_USERNAME', 'eventflow_app'),
+
+    'migrations_connection' => env('DB_MIGRATOR_CONNECTION', 'pgsql_migrations'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections
@@ -99,6 +103,21 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        'pgsql_migrations' => [
+            'driver' => 'pgsql',
+            'url' => env('DB_MIGRATOR_URL'),
+            'host' => env('DB_MIGRATOR_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DB_MIGRATOR_PORT', env('DB_PORT', '5432')),
+            'database' => env('DB_MIGRATOR_DATABASE', env('DB_DATABASE', 'laravel')),
+            'username' => env('DB_MIGRATOR_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('DB_MIGRATOR_PASSWORD', env('DB_PASSWORD', '')),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),
@@ -149,7 +168,7 @@ return [
 
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),
-            'prefix' => env('REDIS_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-database-'),
+            'prefix' => env('REDIS_PREFIX', Str::slug((string) env('APP_NAME', 'eventflow')).'-'.Str::slug((string) env('APP_ENV', 'local')).'-database-'),
             'persistent' => env('REDIS_PERSISTENT', false),
         ],
 
@@ -160,6 +179,8 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_DB', '0'),
+            'timeout' => (float) env('REDIS_TIMEOUT', 1.5),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 1.5),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
@@ -173,10 +194,27 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_CACHE_DB', '1'),
+            'timeout' => (float) env('REDIS_TIMEOUT', 1.5),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 1.5),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
+        'rate_limit' => [
+            'url' => env('REDIS_URL'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_RATE_LIMIT_DB', '2'),
+            'timeout' => (float) env('REDIS_TIMEOUT', 1.5),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 1.5),
+            'max_retries' => (int) env('REDIS_RATE_LIMIT_MAX_RETRIES', 1),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 50),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 200),
         ],
 
     ],

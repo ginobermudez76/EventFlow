@@ -11,6 +11,7 @@ class RegistrationQrToken extends Model
     use HasUuids;
 
     protected $fillable = [
+        'organization_id',
         'registration_id',
         'event_id',
         'issued_to',

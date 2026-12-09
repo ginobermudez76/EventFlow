@@ -18,7 +18,7 @@ class RegistrationsApiTest extends TestCase
 
     private function createPublishedEvent(Organization $org, ?int $capacity = 2): Event
     {
-        return Event::create([
+        return $this->inTenantContext($org->id, fn (): Event => Event::create([
             'organization_id' => $org->id,
             'title' => 'Workshop PostgreSQL',
             'slug' => 'workshop-postgres-'.Str::random(6),
@@ -35,7 +35,7 @@ class RegistrationsApiTest extends TestCase
             'capacity' => $capacity,
             'confirmed_count' => 0,
             'published_at' => now(),
-        ]);
+        ]));
     }
 
     public function test_reservation_idempotency_duplicate_capacity_and_cancellation(): void
@@ -88,10 +88,10 @@ class RegistrationsApiTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('type', 'https://api.eventflow.example/problems/registration-capacity-reached');
 
-        // User B cannot cancel User A's reservation -> 403
+        // User B cannot cancel User A's reservation -> 404 (RLS hides non-owned rows)
         $this->withToken($tokenB)
             ->postJson("/api/v1/registrations/{$regId}/cancel")
-            ->assertStatus(403);
+            ->assertStatus(404);
 
         // User A cancels -> 200 and frees 1 spot
         $this->withToken($tokenA)
@@ -149,7 +149,9 @@ class RegistrationsApiTest extends TestCase
 
         $operatorA = User::factory()->create();
         $participant = User::factory()->create();
-        Membership::create(['user_id' => $operatorA->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
+        $this->inTenantContext($orgA->id, function () use ($operatorA, $orgA): void {
+            Membership::create(['user_id' => $operatorA->id, 'organization_id' => $orgA->id, 'role' => 'operator', 'status' => 'active']);
+        });
 
         $jwt = app(JwtService::class);
         $opToken = $jwt->issueAccessToken($operatorA);

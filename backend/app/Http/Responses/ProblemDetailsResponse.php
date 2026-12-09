@@ -13,6 +13,7 @@ final class ProblemDetailsResponse
 {
     /**
      * @param  array<string, list<string>>|null  $errors
+     * @param  array<string, string>  $headers
      */
     public static function make(
         Request $request,
@@ -21,6 +22,7 @@ final class ProblemDetailsResponse
         string $title,
         string $detail,
         ?array $errors = null,
+        array $headers = [],
     ): JsonResponse {
         $correlationId = $request->attributes->get('correlation_id');
         if (! is_string($correlationId) || $correlationId === '') {
@@ -41,9 +43,9 @@ final class ProblemDetailsResponse
         }
 
         return response()
-            ->json($payload, $status, [
+            ->json($payload, $status, array_merge($headers, [
                 'Content-Type' => 'application/problem+json',
                 'X-Correlation-Id' => $correlationId,
-            ]);
+            ]));
     }
 }

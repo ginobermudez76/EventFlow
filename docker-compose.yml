@@ -4,18 +4,42 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-eventflow}
-      POSTGRES_USER: ${POSTGRES_USER:-eventflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventflow}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-eventflow}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-eventflow}
+      DB_MIGRATOR_USERNAME: ${DB_MIGRATOR_USERNAME:-eventflow_migrator}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-eventflow_migrator}
+      DB_USERNAME: ${DB_USERNAME:-eventflow_app}
+      DB_PASSWORD: ${DB_PASSWORD:-eventflow_app}
     ports:
       # Evita chocar con instancias PostgreSQL existentes en el host.
       # Los contenedores siguen conectándose por el puerto interno 5432.
       - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eventflow} -d ${POSTGRES_DB:-eventflow}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-eventflow} -d ${POSTGRES_DB:-eventflow}"]
       interval: 5s
       timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   backend:
@@ -32,14 +56,28 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${POSTGRES_DB:-eventflow}
-      DB_USERNAME: ${POSTGRES_USER:-eventflow}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-eventflow}
+      DB_USERNAME: ${DB_USERNAME:-eventflow_app}
+      DB_PASSWORD: ${DB_PASSWORD:-eventflow_app}
+      DB_MIGRATOR_USERNAME: ${DB_MIGRATOR_USERNAME:-eventflow_migrator}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-eventflow_migrator}
+      CACHE_STORE: redis
+      EVENTFLOW_CACHE_STORE: redis
+      RATE_LIMIT_STORE: redis_rate_limit
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_CACHE_DB: 1
+      REDIS_RATE_LIMIT_DB: 2
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       EVENTFLOW_FRONTEND_URL: http://localhost:5173
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/up || exit 1"]
@@ -62,12 +100,25 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${POSTGRES_DB:-eventflow}
-      DB_USERNAME: ${POSTGRES_USER:-eventflow}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-eventflow}
+      DB_USERNAME: ${DB_USERNAME:-eventflow_app}
+      DB_PASSWORD: ${DB_PASSWORD:-eventflow_app}
+      DB_MIGRATOR_USERNAME: ${DB_MIGRATOR_USERNAME:-eventflow_migrator}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-eventflow_migrator}
+      CACHE_STORE: redis
+      EVENTFLOW_CACHE_STORE: redis
+      RATE_LIMIT_STORE: redis_rate_limit
+      SESSION_DRIVER: database
       QUEUE_CONNECTION: database
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_CACHE_DB: 1
+      REDIS_RATE_LIMIT_DB: 2
       EVENTFLOW_FRONTEND_URL: http://localhost:5173
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:
