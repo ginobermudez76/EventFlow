@@ -47,7 +47,7 @@ function OrganizationEventsPage() {
   const { membership } = useAdminOrg()
   const { session } = useAuth()
   const orgId = membership.organization.id
-  const isAdmin = membership.role === 'admin'
+  const canManage = membership.role !== 'operator'
   const search = useSearch({ strict: false }) as EventsSearch
   const navigate = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
@@ -108,7 +108,7 @@ function OrganizationEventsPage() {
       <PageHeading
         title="Eventos"
         sub={membership.organization.name}
-        action={isAdmin ? <ButtonLink to="/organization/events/new">＋ Crear evento</ButtonLink> : undefined}
+        action={canManage ? <ButtonLink to="/organization/events/new">＋ Crear evento</ButtonLink> : undefined}
       />
       <div className="surface">
         <form className="controls" onSubmit={applySearch}>
@@ -141,8 +141,8 @@ function OrganizationEventsPage() {
           <div className="p-5">
             <EmptyState
               message={hasFilters ? 'Ningún resultado con los filtros.' : 'Aún no hay eventos.'}
-              actionLabel={hasFilters ? 'Limpiar filtros' : isAdmin ? 'Crear evento' : undefined}
-              actionTo={isAdmin && !hasFilters ? '/organization/events/new' : undefined}
+              actionLabel={hasFilters ? 'Limpiar filtros' : canManage ? 'Crear evento' : undefined}
+              actionTo={canManage && !hasFilters ? '/organization/events/new' : undefined}
               onAction={clearFilters}
             />
           </div>
@@ -161,7 +161,7 @@ function OrganizationEventsPage() {
               <EventRow
                 key={e.id}
                 event={e}
-                isAdmin={isAdmin}
+                canManage={canManage}
                 menuOpen={menuFor === e.id}
                 onMenu={() => setMenuFor(menuFor === e.id ? null : e.id)}
                 onAction={(action) => {
@@ -189,22 +189,22 @@ function OrganizationEventsPage() {
 
 function EventRow({
   event: e,
-  isAdmin,
+  canManage,
   menuOpen,
   onMenu,
   onAction,
 }: {
   event: EventListItem
-  isAdmin: boolean
+  canManage: boolean
   menuOpen: boolean
   onMenu: () => void
   onAction: (action: 'publish' | 'close' | 'cancel') => void
 }) {
   const capacity = e.capacity ?? '∞'
   const editable = e.status === 'draft' || e.status === 'published'
-  const publishable = e.status === 'draft' && isAdmin
-  const closable = e.status === 'published' && isAdmin
-  const cancellable = e.status !== 'cancelled' && isAdmin
+  const publishable = e.status === 'draft' && canManage
+  const closable = e.status === 'published' && canManage
+  const cancellable = e.status !== 'cancelled' && canManage
 
   return (
     <div className="table-row relative">
@@ -233,7 +233,7 @@ function EventRow({
             <Link className="btn" to="/organization/events/$eventId" params={{ eventId: e.id }} role="menuitem">
               Ver detalle
             </Link>
-            {isAdmin && editable && (
+            {canManage && editable && (
               <Link className="btn" to="/organization/events/$eventId/edit" params={{ eventId: e.id }} role="menuitem">
                 Editar
               </Link>
