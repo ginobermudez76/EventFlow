@@ -20,7 +20,7 @@ function AdminEventDetailPage() {
   const { eventId } = Route.useParams()
   const { membership } = useAdminOrg()
   const orgId = membership.organization.id
-  const isAdmin = membership.role === 'admin'
+  const canManage = membership.role !== 'operator'
 
   const { data: event, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.organizations.event(orgId, eventId),
@@ -65,7 +65,7 @@ function AdminEventDetailPage() {
             >
               Ver reservas
             </ButtonLink>
-            {isAdmin && (event.status === 'draft' || event.status === 'published') && (
+            {canManage && (event.status === 'draft' || event.status === 'published') && (
               <ButtonLink to="/organization/events/$eventId/edit" params={{ eventId }}>
                 Editar
               </ButtonLink>

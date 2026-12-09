@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getEventBySlug, createRegistration } from '../../../features/events/services/events'
+import { listMyRegistrations } from '../../../features/registrations/services/registrations'
 import { queryKeys } from '../../../shared/constants/queryKeys'
 import { useAuth } from '../../../app/providers/auth'
 import { ApiError } from '../../../shared/api/client'
@@ -32,6 +33,13 @@ function EventDetailPage() {
     queryKey: queryKeys.events.detail(slug),
     queryFn: () => getEventBySlug(slug),
     retry: false,
+  })
+
+  const { data: mine, isLoading: mineLoading } = useQuery({
+    queryKey: queryKeys.registrations.mine('all'),
+    queryFn: () => listMyRegistrations('all'),
+    enabled: !!session,
+    staleTime: 30_000,
   })
 
   const reserve = useMutation({
@@ -73,6 +81,9 @@ function EventDetailPage() {
   const canReserve = event.status === 'published' && !soldOut && !windowClosed
   const canJoinWaitlist = event.status === 'published' && soldOut && event.waitlist_enabled && !windowClosed
   const canRequestSpot = canReserve || canJoinWaitlist
+  const myRegistration = mine?.data.find(
+    (r) => r.event.id === event.id && (r.status === 'confirmed' || r.status === 'waitlisted'),
+  )
 
   const onReserveClick = () => {
     if (!session) {
@@ -141,7 +152,20 @@ function EventDetailPage() {
           {event.status === 'cancelled' && (
             <p className="my-3 text-[#b42318]">Este evento fue cancelado. Las reservas existentes se conservan en tu historial.</p>
           )}
-          {canRequestSpot && (
+          {session && !mineLoading && myRegistration && (
+            <div className="mt-4 grid gap-3">
+              <Badge tone={myRegistration.status === 'confirmed' ? 'green' : 'amber'}>
+                {myRegistration.status === 'confirmed' ? 'Ya tienes una reserva' : 'Estás en la lista de espera'}
+              </Badge>
+              {myRegistration.status === 'waitlisted' && myRegistration.waitlist_position != null && (
+                <p className="text-muted">Tu posición es {myRegistration.waitlist_position}.</p>
+              )}
+              <ButtonLink to="/my/reservations" variant="secondary">
+                Ver mis reservas
+              </ButtonLink>
+            </div>
+          )}
+          {canRequestSpot && !(session && !mineLoading && myRegistration) && (
             <Button onClick={onReserveClick} disabled={reserve.isPending}>
               {reserve.isPending ? 'Procesando…' : canJoinWaitlist ? 'Unirme a la lista de espera' : 'Reservar mi cupo'}
             </Button>

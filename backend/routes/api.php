@@ -49,6 +49,8 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/organizations/{organization}/events/{event}/reservations', [OrganizationReservationController::class, 'index']);
             Route::get('/organizations/{organization}/events/{event}/attendance', [AttendanceController::class, 'index']);
             Route::post('/organizations/{organization}/events/{event}/attendance', [AttendanceController::class, 'store']);
+            Route::get('/organizations/{organization}/events', [OrganizationEventController::class, 'index']);
+            Route::get('/organizations/{organization}/events/{event}', [OrganizationEventController::class, 'show']);
         });
 
         Route::middleware('tenant:owner,admin')->group(function (): void {
@@ -58,9 +60,7 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/organizations/{organization}/memberships/{membership}', [OrganizationMembershipController::class, 'destroy']);
             Route::get('/organizations/{organization}/audit-logs', [AuditLogController::class, 'index']);
             Route::post('/organizations/{organization}/events/{event}/waitlist/{registration}/promote', [WaitlistController::class, 'promote']);
-            Route::get('/organizations/{organization}/events', [OrganizationEventController::class, 'index']);
             Route::post('/organizations/{organization}/events', [OrganizationEventController::class, 'store']);
-            Route::get('/organizations/{organization}/events/{event}', [OrganizationEventController::class, 'show']);
             Route::patch('/organizations/{organization}/events/{event}', [OrganizationEventController::class, 'update']);
             Route::post('/organizations/{organization}/events/{event}/publish', [OrganizationEventController::class, 'publish']);
             Route::post('/organizations/{organization}/events/{event}/close', [OrganizationEventController::class, 'close']);

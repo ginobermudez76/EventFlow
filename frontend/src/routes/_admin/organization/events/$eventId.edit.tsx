@@ -28,7 +28,7 @@ function EditEventPage() {
     enabled: !!session,
   })
 
-  if (membership.role !== 'admin') {
+  if (!['owner', 'admin'].includes(membership.role)) {
     return (
       <ErrorState message="No tienes permiso para editar eventos." />
     )

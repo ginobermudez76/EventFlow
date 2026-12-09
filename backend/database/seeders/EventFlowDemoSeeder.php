@@ -44,5 +44,66 @@ class EventFlowDemoSeeder extends Seeder
         Registration::query()->firstOrCreate(['event_id' => $event->id, 'user_id' => $participant->id], [
             'status' => Registration::STATUS_CONFIRMED, 'registered_at' => now(),
         ]);
+
+        $this->seedOrganization('andina-tech', 'Andina Tech', [
+            ['email' => 'owner@andina.test', 'first_name' => 'Carla', 'last_name' => 'Quispe', 'role' => Membership::ROLE_OWNER],
+            ['email' => 'admin@andina.test', 'first_name' => 'Marco', 'last_name' => 'Cedeño', 'role' => Membership::ROLE_ADMIN],
+            ['email' => 'operator@andina.test', 'first_name' => 'Lucía', 'last_name' => 'Morán', 'role' => Membership::ROLE_OPERATOR],
+        ], [
+            'slug' => 'foro-innovacion-andina',
+            'title' => 'Foro de Innovación Andina',
+            'description' => 'Encuentro regional para equipos de producto y tecnología de la Sierra.',
+            'modality' => 'in_person', 'location' => 'Cuenca, Ecuador',
+            'capacity' => 80,
+        ]);
+
+        $this->seedOrganization('costa-norte-dev', 'Costa Norte Dev', [
+            ['email' => 'owner@costa.test', 'first_name' => 'Diego', 'last_name' => 'Salazar', 'role' => Membership::ROLE_OWNER],
+        ], [
+            'slug' => 'charlas-cloud-costa',
+            'title' => 'Charlas Cloud Costa',
+            'description' => 'Serie mensual de charlas técnicas sobre nube e infraestructura.',
+            'modality' => 'virtual', 'location' => null,
+            'capacity' => null,
+        ]);
+    }
+
+    /** @param array<int, array{email: string, first_name: string, last_name: string, role: string}> $members */
+    private function seedOrganization(string $slug, string $name, array $members, array $eventData): void
+    {
+        $organization = Organization::query()->firstOrCreate(['slug' => $slug], [
+            'name' => $name, 'status' => 'active',
+        ]);
+
+        foreach ($members as $member) {
+            $user = User::query()->firstOrCreate(['email' => $member['email']], [
+                'first_name' => $member['first_name'],
+                'last_name' => $member['last_name'],
+                'password' => Hash::make((string) env('EVENTFLOW_DEMO_PASSWORD', 'ChangeMe123!')),
+                'status' => 'active',
+            ]);
+            Membership::query()->firstOrCreate(['user_id' => $user->id, 'organization_id' => $organization->id], [
+                'role' => $member['role'], 'status' => 'active',
+            ]);
+        }
+
+        Event::query()->firstOrCreate(['slug' => $eventData['slug']], [
+            'organization_id' => $organization->id,
+            'title' => $eventData['title'],
+            'description' => $eventData['description'],
+            'status' => Event::STATUS_PUBLISHED,
+            'modality' => $eventData['modality'],
+            'visibility' => 'public',
+            'location' => $eventData['location'],
+            'timezone' => 'America/Guayaquil',
+            'start_at' => now()->addDays(21),
+            'end_at' => now()->addDays(21)->addHours(4),
+            'registration_opens_at' => now()->subDay(),
+            'registration_closes_at' => now()->addDays(20),
+            'capacity' => $eventData['capacity'],
+            'confirmed_count' => 0,
+            'waitlist_enabled' => true,
+            'published_at' => now(),
+        ]);
     }
 }
