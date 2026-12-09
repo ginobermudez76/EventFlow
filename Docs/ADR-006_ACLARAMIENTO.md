@@ -23,7 +23,7 @@ El diseño y la implementación de la entrega deben priorizar únicamente las en
 - Usuarios y membresías entre usuarios y organizaciones cuando sean necesarias para el caso de uso.
 - Roles básicos para separar administración de organización, operación y participación.
 - Contexto de organización aplicado y autorizado en el backend.
-- Aislamiento lógico de los datos organizacionales. Las políticas PostgreSQL RLS no se presumen implementadas en esta etapa.
+- Aislamiento lógico de los datos organizacionales mediante membresías y autorización de aplicación, reforzado por políticas PostgreSQL RLS conforme al ADR-007. La RLS aprobada requiere implementación y pruebas antes de considerarse terminada.
 
 ### 2.2 Eventos
 
@@ -62,6 +62,8 @@ La lista de espera forma parte de la entrega ampliada. Si el evento está lleno 
 - Transacciones en las operaciones de reserva y cancelación.
 - Índices básicos derivados de las relaciones y consultas implementadas.
 - Pruebas enfocadas en las reglas de negocio, permisos, aislamiento y capacidad.
+- PostgreSQL RLS aplicado a datos tenant-owned y validado con el rol runtime, conforme al ADR-007.
+- Redis privado para limitación distribuida de endpoints y caché selectiva no autoritativa, conforme al ADR-016.
 
 El modelo debe ser normalizado y explicable. No hace falta diseñar en la entrega todas las tablas de una plataforma comercial futura.
 
@@ -83,7 +85,8 @@ Las siguientes capacidades se conservan como dirección posible de producto y pu
 
 ### 3.2 Evolución técnica y operativa
 
-- PostgreSQL RLS y políticas por tabla, con pruebas de aislamiento.
+- Aprovisionamiento automatizado de tenants y herramientas de administración de plataforma.
+- Caché distribuida extensa o de datos sensibles sin una decisión específica de invalidación y autorización.
 - Estrategias avanzadas de concurrencia, idempotencia y retención de claves.
 - Indexación detallada según patrones de consulta y volumen real.
 - Backups, archivado WAL, recuperación PITR y objetivos RPO/RTO.
@@ -105,6 +108,6 @@ Estas decisiones requieren contexto de uso, infraestructura y requisitos reales 
 
 ## 5. Relación con ADR-006 y estado
 
-ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico actualizado en este documento. Esta aclaración incluye reservas/cancelaciones, capacidad, asistencia, lista de espera manual, QR de un solo uso y notificaciones asíncronas; pagos, RLS, superadministración y otras capacidades quedan como evolución.
+ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico actualizado en este documento. Esta aclaración incluye reservas/cancelaciones, capacidad, asistencia, lista de espera manual, QR de un solo uso, notificaciones asíncronas y aislamiento PostgreSQL RLS conforme al ADR-007. Pagos, superadministración y otras capacidades quedan como evolución.
 
-La aceptación delimita el trabajo aprobado; el estado de implementación se verifica en el código, migraciones y pruebas del repositorio.
+La aceptación delimita el trabajo aprobado; el estado de implementación se verifica en el código, migraciones y pruebas del repositorio. RLS y Redis quedan aprobados como decisiones arquitectónicas, pero pendientes de implementación hasta satisfacer sus ADR y criterios de aceptación.
