@@ -11,7 +11,7 @@ ADR-006 documenta una visión amplia del modelo de datos al que EventFlow podrí
 
 La actividad académica se aborda como un sistema de reservas para eventos. Además del flujo de publicación, reserva, cancelación, capacidad y asistencia, se amplió explícitamente el alcance para incluir lista de espera con promoción manual, QR de check-in y notificaciones asíncronas. La SPA ofrece la interfaz conectada; las reglas, autorización, aislamiento e integridad se hacen cumplir en el backend y PostgreSQL.
 
-Este documento es una guía de alcance, no sustituye ADR-006 ni aprueba automáticamente cada decisión contenida en él. Los ADR existentes se mantienen sin cambios.
+Este documento delimita el alcance funcional y se complementa con los ADR de decisiones técnicas. El aislamiento RLS y Redis están detallados en ADR-007 y ADR-016, respectivamente; esta aclaración registra su estado actual.
 
 ## 2. Etapa académica: núcleo implementable
 
@@ -23,7 +23,7 @@ El diseño y la implementación de la entrega deben priorizar únicamente las en
 - Usuarios y membresías entre usuarios y organizaciones cuando sean necesarias para el caso de uso.
 - Roles básicos para separar administración de organización, operación y participación.
 - Contexto de organización aplicado y autorizado en el backend.
-- Aislamiento lógico de los datos organizacionales mediante membresías y autorización de aplicación, reforzado por políticas PostgreSQL RLS conforme al ADR-007. La RLS aprobada requiere implementación y pruebas antes de considerarse terminada.
+- Aislamiento lógico de los datos organizacionales mediante membresías y autorización de aplicación, reforzado por políticas PostgreSQL RLS conforme al ADR-007. RLS, roles separados y pruebas con PostgreSQL real están implementados y verificados.
 
 ### 2.2 Eventos
 
@@ -110,4 +110,4 @@ Estas decisiones requieren contexto de uso, infraestructura y requisitos reales 
 
 ADR-006 conserva la visión amplia del modelo de datos de EventFlow y queda aceptado para el alcance académico actualizado en este documento. Esta aclaración incluye reservas/cancelaciones, capacidad, asistencia, lista de espera manual, QR de un solo uso, notificaciones asíncronas y aislamiento PostgreSQL RLS conforme al ADR-007. Pagos, superadministración y otras capacidades quedan como evolución.
 
-La aceptación delimita el trabajo aprobado; el estado de implementación se verifica en el código, migraciones y pruebas del repositorio. RLS y Redis quedan aprobados como decisiones arquitectónicas, pero pendientes de implementación hasta satisfacer sus ADR y criterios de aceptación.
+La aceptación delimita el trabajo aprobado; el estado de implementación se verifica en el código, migraciones y pruebas del repositorio. RLS está implementado y probado conforme al ADR-007. Redis está integrado para rate limiting y caché selectiva, probado conforme al ADR-016. Las verificaciones manuales aún pendientes (renovación del JWT tras expiración en navegador, escaneo con cámara real y cobertura responsive exhaustiva) se registran como límites de validación, no como ausencia de esas funciones.
