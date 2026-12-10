@@ -10,7 +10,7 @@ import { ErrorState, LoadingRows } from '../../../../shared/components/ui/states
 import { useAuth } from '../../../../app/providers/auth'
 import type { EventFormValues } from '../../../../features/events/schemas/event'
 
-export const Route = createFileRoute('/_admin/organization/events/$eventId/edit')({
+export const Route = createFileRoute('/_admin/organization/events/$eventId_/edit')({
   component: EditEventPage,
 })
 

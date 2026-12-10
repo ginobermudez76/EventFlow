@@ -22,9 +22,9 @@ import { Route as PublicMyReservationsRouteImport } from './routes/_public/my/re
 import { Route as AdminOrganizationEventsIndexRouteImport } from './routes/_admin/organization/events/index'
 import { Route as AdminOrganizationEventsEventIdRouteImport } from './routes/_admin/organization/events/$eventId'
 import { Route as AdminOrganizationEventsNewRouteImport } from './routes/_admin/organization/events/new'
-import { Route as AdminOrganizationEventsEventIdAttendanceRouteImport } from './routes/_admin/organization/events/$eventId.attendance'
-import { Route as AdminOrganizationEventsEventIdEditRouteImport } from './routes/_admin/organization/events/$eventId.edit'
-import { Route as AdminOrganizationEventsEventIdReservationsRouteImport } from './routes/_admin/organization/events/$eventId.reservations'
+import { Route as AdminOrganizationEventsEventIdAttendanceRouteImport } from './routes/_admin/organization/events/$eventId_.attendance'
+import { Route as AdminOrganizationEventsEventIdEditRouteImport } from './routes/_admin/organization/events/$eventId_.edit'
+import { Route as AdminOrganizationEventsEventIdReservationsRouteImport } from './routes/_admin/organization/events/$eventId_.reservations'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -95,21 +95,21 @@ const AdminOrganizationEventsNewRoute =
   } as any)
 const AdminOrganizationEventsEventIdAttendanceRoute =
   AdminOrganizationEventsEventIdAttendanceRouteImport.update({
-    id: '/attendance',
-    path: '/attendance',
-    getParentRoute: () => AdminOrganizationEventsEventIdRoute,
+    id: '/organization/events/$eventId_/attendance',
+    path: '/organization/events/$eventId/attendance',
+    getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminOrganizationEventsEventIdEditRoute =
   AdminOrganizationEventsEventIdEditRouteImport.update({
-    id: '/edit',
-    path: '/edit',
-    getParentRoute: () => AdminOrganizationEventsEventIdRoute,
+    id: '/organization/events/$eventId_/edit',
+    path: '/organization/events/$eventId/edit',
+    getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminOrganizationEventsEventIdReservationsRoute =
   AdminOrganizationEventsEventIdReservationsRouteImport.update({
-    id: '/reservations',
-    path: '/reservations',
-    getParentRoute: () => AdminOrganizationEventsEventIdRoute,
+    id: '/organization/events/$eventId_/reservations',
+    path: '/organization/events/$eventId/reservations',
+    getParentRoute: () => AdminRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -121,7 +121,7 @@ export interface FileRoutesByFullPath {
   '/my/reservations': typeof PublicMyReservationsRoute
   '/organization/': typeof AdminOrganizationIndexRoute
   '/events/': typeof PublicEventsIndexRoute
-  '/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRouteWithChildren
+  '/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRoute
   '/organization/events/new': typeof AdminOrganizationEventsNewRoute
   '/organization/events/': typeof AdminOrganizationEventsIndexRoute
   '/organization/events/$eventId/attendance': typeof AdminOrganizationEventsEventIdAttendanceRoute
@@ -137,7 +137,7 @@ export interface FileRoutesByTo {
   '/my/reservations': typeof PublicMyReservationsRoute
   '/organization': typeof AdminOrganizationIndexRoute
   '/events': typeof PublicEventsIndexRoute
-  '/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRouteWithChildren
+  '/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRoute
   '/organization/events/new': typeof AdminOrganizationEventsNewRoute
   '/organization/events': typeof AdminOrganizationEventsIndexRoute
   '/organization/events/$eventId/attendance': typeof AdminOrganizationEventsEventIdAttendanceRoute
@@ -156,12 +156,12 @@ export interface FileRoutesById {
   '/_public/my/reservations': typeof PublicMyReservationsRoute
   '/_admin/organization/': typeof AdminOrganizationIndexRoute
   '/_public/events/': typeof PublicEventsIndexRoute
-  '/_admin/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRouteWithChildren
+  '/_admin/organization/events/$eventId': typeof AdminOrganizationEventsEventIdRoute
   '/_admin/organization/events/new': typeof AdminOrganizationEventsNewRoute
   '/_admin/organization/events/': typeof AdminOrganizationEventsIndexRoute
-  '/_admin/organization/events/$eventId/attendance': typeof AdminOrganizationEventsEventIdAttendanceRoute
-  '/_admin/organization/events/$eventId/edit': typeof AdminOrganizationEventsEventIdEditRoute
-  '/_admin/organization/events/$eventId/reservations': typeof AdminOrganizationEventsEventIdReservationsRoute
+  '/_admin/organization/events/$eventId_/attendance': typeof AdminOrganizationEventsEventIdAttendanceRoute
+  '/_admin/organization/events/$eventId_/edit': typeof AdminOrganizationEventsEventIdEditRoute
+  '/_admin/organization/events/$eventId_/reservations': typeof AdminOrganizationEventsEventIdReservationsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -211,9 +211,9 @@ export interface FileRouteTypes {
     | '/_admin/organization/events/$eventId'
     | '/_admin/organization/events/new'
     | '/_admin/organization/events/'
-    | '/_admin/organization/events/$eventId/attendance'
-    | '/_admin/organization/events/$eventId/edit'
-    | '/_admin/organization/events/$eventId/reservations'
+    | '/_admin/organization/events/$eventId_/attendance'
+    | '/_admin/organization/events/$eventId_/edit'
+    | '/_admin/organization/events/$eventId_/reservations'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -317,66 +317,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminOrganizationEventsNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/_admin/organization/events/$eventId/attendance': {
-      id: '/_admin/organization/events/$eventId/attendance'
-      path: '/attendance'
+    '/_admin/organization/events/$eventId_/attendance': {
+      id: '/_admin/organization/events/$eventId_/attendance'
+      path: '/organization/events/$eventId/attendance'
       fullPath: '/organization/events/$eventId/attendance'
       preLoaderRoute: typeof AdminOrganizationEventsEventIdAttendanceRouteImport
-      parentRoute: typeof AdminOrganizationEventsEventIdRoute
+      parentRoute: typeof AdminRouteRoute
     }
-    '/_admin/organization/events/$eventId/edit': {
-      id: '/_admin/organization/events/$eventId/edit'
-      path: '/edit'
+    '/_admin/organization/events/$eventId_/edit': {
+      id: '/_admin/organization/events/$eventId_/edit'
+      path: '/organization/events/$eventId/edit'
       fullPath: '/organization/events/$eventId/edit'
       preLoaderRoute: typeof AdminOrganizationEventsEventIdEditRouteImport
-      parentRoute: typeof AdminOrganizationEventsEventIdRoute
+      parentRoute: typeof AdminRouteRoute
     }
-    '/_admin/organization/events/$eventId/reservations': {
-      id: '/_admin/organization/events/$eventId/reservations'
-      path: '/reservations'
+    '/_admin/organization/events/$eventId_/reservations': {
+      id: '/_admin/organization/events/$eventId_/reservations'
+      path: '/organization/events/$eventId/reservations'
       fullPath: '/organization/events/$eventId/reservations'
       preLoaderRoute: typeof AdminOrganizationEventsEventIdReservationsRouteImport
-      parentRoute: typeof AdminOrganizationEventsEventIdRoute
+      parentRoute: typeof AdminRouteRoute
     }
   }
 }
 
-interface AdminOrganizationEventsEventIdRouteChildren {
+interface AdminRouteRouteChildren {
+  AdminOrganizationMembersRoute: typeof AdminOrganizationMembersRoute
+  AdminOrganizationIndexRoute: typeof AdminOrganizationIndexRoute
+  AdminOrganizationEventsEventIdRoute: typeof AdminOrganizationEventsEventIdRoute
+  AdminOrganizationEventsNewRoute: typeof AdminOrganizationEventsNewRoute
+  AdminOrganizationEventsIndexRoute: typeof AdminOrganizationEventsIndexRoute
   AdminOrganizationEventsEventIdAttendanceRoute: typeof AdminOrganizationEventsEventIdAttendanceRoute
   AdminOrganizationEventsEventIdEditRoute: typeof AdminOrganizationEventsEventIdEditRoute
   AdminOrganizationEventsEventIdReservationsRoute: typeof AdminOrganizationEventsEventIdReservationsRoute
 }
 
-const AdminOrganizationEventsEventIdRouteChildren: AdminOrganizationEventsEventIdRouteChildren =
-  {
-    AdminOrganizationEventsEventIdAttendanceRoute:
-      AdminOrganizationEventsEventIdAttendanceRoute,
-    AdminOrganizationEventsEventIdEditRoute:
-      AdminOrganizationEventsEventIdEditRoute,
-    AdminOrganizationEventsEventIdReservationsRoute:
-      AdminOrganizationEventsEventIdReservationsRoute,
-  }
-
-const AdminOrganizationEventsEventIdRouteWithChildren =
-  AdminOrganizationEventsEventIdRoute._addFileChildren(
-    AdminOrganizationEventsEventIdRouteChildren,
-  )
-
-interface AdminRouteRouteChildren {
-  AdminOrganizationMembersRoute: typeof AdminOrganizationMembersRoute
-  AdminOrganizationIndexRoute: typeof AdminOrganizationIndexRoute
-  AdminOrganizationEventsEventIdRoute: typeof AdminOrganizationEventsEventIdRouteWithChildren
-  AdminOrganizationEventsNewRoute: typeof AdminOrganizationEventsNewRoute
-  AdminOrganizationEventsIndexRoute: typeof AdminOrganizationEventsIndexRoute
-}
-
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminOrganizationMembersRoute: AdminOrganizationMembersRoute,
   AdminOrganizationIndexRoute: AdminOrganizationIndexRoute,
-  AdminOrganizationEventsEventIdRoute:
-    AdminOrganizationEventsEventIdRouteWithChildren,
+  AdminOrganizationEventsEventIdRoute: AdminOrganizationEventsEventIdRoute,
   AdminOrganizationEventsNewRoute: AdminOrganizationEventsNewRoute,
   AdminOrganizationEventsIndexRoute: AdminOrganizationEventsIndexRoute,
+  AdminOrganizationEventsEventIdAttendanceRoute:
+    AdminOrganizationEventsEventIdAttendanceRoute,
+  AdminOrganizationEventsEventIdEditRoute:
+    AdminOrganizationEventsEventIdEditRoute,
+  AdminOrganizationEventsEventIdReservationsRoute:
+    AdminOrganizationEventsEventIdReservationsRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

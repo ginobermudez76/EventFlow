@@ -21,7 +21,7 @@ import { useToast } from '../../../../shared/components/ui/toast'
 import { formatEventDate, formatTimeRange } from '../../../../shared/utils/format'
 import type { AttendanceEntry } from '../../../../shared/types'
 
-export const Route = createFileRoute('/_admin/organization/events/$eventId/attendance')({
+export const Route = createFileRoute('/_admin/organization/events/$eventId_/attendance')({
   component: AttendancePage,
 })
 

@@ -16,7 +16,7 @@ import { formatEventDate } from '../../../../shared/utils/format'
 import { useToast } from '../../../../shared/components/ui/toast'
 import type { Registration } from '../../../../shared/types'
 
-export const Route = createFileRoute('/_admin/organization/events/$eventId/reservations')({
+export const Route = createFileRoute('/_admin/organization/events/$eventId_/reservations')({
   component: EventReservationsPage,
 })
 
