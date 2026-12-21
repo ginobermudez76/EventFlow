@@ -1,0 +1,16 @@
+.git
+.github
+.codegraph
+.playwright-mcp
+.env
+.env.*
+!.env.example
+Docs/
+Mockups EventFlow/
+objetivos de la tarea/
+**/node_modules/
+**/vendor/
+**/dist/
+**/*.log
+*.md
+*.pdf

@@ -44,7 +44,9 @@ services:
 
   backend:
     build:
-      context: ./infrastructure/backend
+      context: ./backend
+      dockerfile: ../infrastructure/backend/Dockerfile
+      target: runtime
     restart: unless-stopped
     working_dir: /var/www/html
     volumes:
@@ -88,7 +90,9 @@ services:
 
   queue:
     build:
-      context: ./infrastructure/backend
+      context: ./backend
+      dockerfile: ../infrastructure/backend/Dockerfile
+      target: runtime
     restart: unless-stopped
     working_dir: /var/www/html
     command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=90"]
@@ -124,7 +128,9 @@ services:
 
   frontend:
     build:
-      context: ./infrastructure/frontend
+      context: ./frontend
+      dockerfile: ../infrastructure/frontend/Dockerfile
+      target: runtime
     restart: unless-stopped
     working_dir: /app
     volumes:

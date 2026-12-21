@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+vendor/
+node_modules/
+tests/
+phpunit.xml
+README.md
+database/*.sqlite
+database/*.sqlite-journal
+storage/logs/*.log
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*.php
+bootstrap/cache/*.php

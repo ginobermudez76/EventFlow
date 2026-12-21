@@ -1,0 +1,13 @@
+.git
+.gitignore
+.tanstack/
+.env
+.env.*
+node_modules/
+dist/
+coverage/
+README.md
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
