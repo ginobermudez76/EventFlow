@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
 
-DB_NAME="${POSTGRES_DB:-eventflow}"
-ADMIN_USER="${POSTGRES_USER:-eventflow}"
-MIGRATOR_USER="${DB_MIGRATOR_USERNAME:-eventflow_migrator}"
-MIGRATOR_PASS="${DB_MIGRATOR_PASSWORD:-eventflow_migrator}"
-RUNTIME_USER="${DB_USERNAME:-eventflow_app}"
-RUNTIME_PASS="${DB_PASSWORD:-eventflow_app}"
+DB_NAME="${POSTGRES_DB:?POSTGRES_DB es obligatorio}"
+ADMIN_USER="${POSTGRES_USER:?POSTGRES_USER es obligatorio}"
+MIGRATOR_USER="${DB_MIGRATOR_USERNAME:?DB_MIGRATOR_USERNAME es obligatorio}"
+MIGRATOR_PASS="${DB_MIGRATOR_PASSWORD:?DB_MIGRATOR_PASSWORD es obligatorio}"
+RUNTIME_USER="${DB_USERNAME:?DB_USERNAME es obligatorio}"
+RUNTIME_PASS="${DB_PASSWORD:?DB_PASSWORD es obligatorio}"
 
 psql -v ON_ERROR_STOP=1 --username "$ADMIN_USER" --dbname "$DB_NAME" \
   -v db_name="$DB_NAME" \
