@@ -1,0 +1,27 @@
+# Perfil opcional EXCLUSIVO para desarrollo local con hot-reload y herramientas dev.
+# No se carga por defecto. Uso explícito:
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+
+services:
+  backend:
+    build:
+      target: testing
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor_dev:/var/www/html/vendor
+
+  queue:
+    build:
+      target: testing
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor_dev:/var/www/html/vendor
+
+volumes:
+  backend_vendor_dev:

@@ -1,0 +1,72 @@
+services:
+  postgres:
+    build:
+      context: ./infrastructure/postgres
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - default_net
+
+  redis:
+    image: redis:7-alpine
+    env_file:
+      - .env
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lru
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+    volumes:
+      - redis_data:/data
+    networks:
+      - default_net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/backend/Dockerfile
+      target: runtime
+    env_file:
+      - .env
+    networks:
+      - default_net
+
+  queue:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/backend/Dockerfile
+      target: runtime
+    env_file:
+      - .env
+    command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=90"]
+    networks:
+      - default_net
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/frontend/Dockerfile
+      target: runtime
+    env_file:
+      - .env
+    ports:
+      - "${APP_PORT:-8000}:8080"
+    networks:
+      - default_net
+
+networks:
+  default_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
