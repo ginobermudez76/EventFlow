@@ -107,14 +107,14 @@ RUN mkdir -p \
         'set -eu' \
         'SCRIPT_NAME=/index.php \' \
         'SCRIPT_FILENAME=/var/www/html/public/index.php \' \
-        'REQUEST_URI=/up \' \
+        'REQUEST_URI=/api/v1/health \' \
         'DOCUMENT_ROOT=/var/www/html/public \' \
         'REQUEST_METHOD=GET \' \
         'REMOTE_ADDR=127.0.0.1 \' \
         'SERVER_PROTOCOL=HTTP/1.1 \' \
         'SERVER_NAME=localhost \' \
         'SERVER_PORT=8000 \' \
-        'cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -Eq "^Status: 200|^HTTP/.* 200"' \
+        'cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q "\"status\":\"ok\""' \
         > /usr/local/bin/php-fpm-healthcheck \
     && chmod 0755 /usr/local/bin/php-fpm-healthcheck \
     && chown -R appuser:appgroup /var/www/html/storage /var/www/html/bootstrap/cache \
