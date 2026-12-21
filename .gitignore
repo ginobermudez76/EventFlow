@@ -2,8 +2,9 @@
 /.codegraph
 /.playwright-mcp
 
-# Mockups source (referencia, no parte del producto)
+# Mockups source y material de tarea (referencia, no parte del producto)
 /Mockups EventFlow
+/objetivos de la tarea
 
 # Node / frontend
 node_modules/
